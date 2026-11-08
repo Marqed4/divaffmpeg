@@ -1,7 +1,7 @@
 use ratatui_textarea::TextArea;
 
 use super::shared::{cycle, format_timestamp, new_path_field, default_output_path, parse_timestamp,
-    probe_duration, strip_quotes, spawn_ffmpeg_job, ExtractionFps, FfmpegJob, FieldSet, MenuState
+    probe_duration, set_extension, strip_quotes, spawn_ffmpeg_job, ExtractionFps, FfmpegJob, FieldSet, MenuState
 };
 
 //                      <-- EXTRACTION-ONLY OPTION TYPES -->
@@ -76,7 +76,7 @@ impl VideoExtractionState {
     pub fn new() -> Self {
         Self {
             input_path: new_path_field("C:/Users/you/video.mov"),
-            output_file_path: new_path_field("C:/Users/you/frame_0001.jpg"),
+            output_file_path: new_path_field("C:/Users/you/frame.jpg"),
             start_time: new_path_field("00:00:00"),
             end_time: new_path_field("00:00:10"),
             menu: ExtractionMenuState::new(),
@@ -143,23 +143,29 @@ impl VideoExtractionState {
         };
 
         // Swap in the chosen format's extension, replacing whatever the user typed (if any).
-        if let Some(dot) = output.rfind('.') {
-            output.truncate(dot);
-        }
-        output.push('.');
-        output.push_str(self.format.extension());
+        let ext = self.format.extension();
+        set_extension(&mut output, ext);
 
+        // Stills need a numbered name, or every frame overwrites the same file.
+        // A gif is one animated file, so it keeps the plain name.
+        if self.format != ExtractionFormat::Gif && !output.contains('%') {
+            let stem_len = output.len() - ext.len() - 1;
+            output.insert_str(stem_len, "_%04d");
+        }
+
+        // -ss and -to both go before -i so they share the input's timeline. With -to
+        // after -i it counts from the seek point instead, and the range ends early.
         let mut args: Vec<String> = vec!["-y".into()];
         if !start.trim().is_empty() {
             args.push("-ss".into());
             args.push(start);
         }
-        args.push("-i".into());
-        args.push(input);
         if !end.trim().is_empty() {
             args.push("-to".into());
             args.push(end);
         }
+        args.push("-i".into());
+        args.push(input);
         if let Some(fps) = self.fps.value() {
             args.push("-r".into());
             args.push(fps.to_string());

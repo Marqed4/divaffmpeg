@@ -1,7 +1,7 @@
 use ratatui_textarea::TextArea;
 use chrono::Utc;
 
-use super::shared::{new_path_field, strip_quotes, spawn_ffmpeg_job, FfmpegJob, FieldSet, MenuState};
+use super::shared::{new_path_field, strip_quotes, spawn_ffmpeg_job_cleanup, FfmpegJob, FieldSet, MenuState};
 
 //                      <-- MERGE FIELDS (stitch two clips together) -->
 
@@ -78,6 +78,7 @@ impl VideoMergeState {
             "-c".into(), "copy".into(), output,
         ];
 
-        self.job = Some(spawn_ffmpeg_job(args, log_path, "merge"));
+        // The list file is only needed while ffmpeg runs, so the job removes it after.
+        self.job = Some(spawn_ffmpeg_job_cleanup(args, log_path, "merge", vec![list_path]));
     }
 }

@@ -1,7 +1,7 @@
 use ratatui_textarea::TextArea;
 
 use super::shared::{
-    cycle, new_path_field, strip_quotes, spawn_ffmpeg_job,
+    cycle, new_path_field, set_extension, strip_quotes, spawn_ffmpeg_job,
     FfmpegJob, FieldSet, MenuState,
 };
 
@@ -158,11 +158,7 @@ pub fn push_encode_args(
 /// way the video Convert screen does, so the container and the filename can never
 /// disagree about what the file actually is.
 pub fn force_extension(output: &mut String, format: AudioFormat) {
-    if let Some(dot) = output.rfind('.') {
-        output.truncate(dot);
-    }
-    output.push('.');
-    output.push_str(format.extension());
+    set_extension(output, format.extension());
 }
 
 //                      <-- AUDIO CONVERT FIELDS (container + quality only) -->

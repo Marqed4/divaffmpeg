@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="627" viewBox="0 0 1200 627">
+  <defs>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff85c8"/>
+      <stop offset="1" stop-color="#c8a0ff"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#ff85c8"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="627" fill="#14101f"/>
+  <rect width="1200" height="8" fill="url(#bar)"/>
+
+  <!-- Title -->
+  <text x="50" y="72" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="38" font-weight="700" fill="#ffffff">One enum decides what the TUI shows</text>
+  <text x="50" y="108" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="20" fill="#c8a0ff">How Diva FFMPEG keeps screen state honest in Rust</text>
+
+  <!-- Left card: Scene enum -->
+  <rect x="50" y="140" width="480" height="350" rx="16" fill="#1e1830" stroke="#c8a0ff" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="74" y="172" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="14" fill="#8b82a8">src/main.rs</text>
+  <g font-family="DejaVu Sans Mono, Consolas, monospace" font-size="18">
+    <text x="74" y="208" fill="#8b82a8" font-size="14.5">#[derive(Debug, Clone, Copy, PartialEq, Eq)]</text>
+    <text x="74" y="236"><tspan fill="#ff85c8">enum</tspan><tspan fill="#ffffff"> Scene {</tspan></text>
+    <text x="98" y="264" fill="#e8e0ff">Start,</text>
+    <text x="98" y="292" fill="#e8e0ff">Home,</text>
+    <text x="98" y="320" fill="#e8e0ff">ImageProcessing,</text>
+    <text x="98" y="348" fill="#ff85c8" font-weight="700">VideoProcessing,</text>
+    <text x="98" y="376" fill="#e8e0ff">AudioProcessing,</text>
+    <text x="98" y="404" fill="#e8e0ff">Exit,</text>
+    <text x="74" y="432" fill="#ffffff">}</text>
+  </g>
+  <text x="74" y="470" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="16" fill="#ff85c8">No pile of bools. Two live scenes? Impossible.</text>
+
+  <!-- Arrow -->
+  <line x1="538" y1="315" x2="600" y2="315" stroke="#ff85c8" stroke-width="3" marker-end="url(#arrow)"/>
+  <text x="569" y="298" text-anchor="middle" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="16" fill="#c8a0ff">match</text>
+
+  <!-- Right card: VideoProcessingState -->
+  <rect x="610" y="140" width="540" height="350" rx="16" fill="#1e1830" stroke="#c8a0ff" stroke-opacity="0.45" stroke-width="2"/>
+  <text x="634" y="176" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="20" font-weight="700" fill="#ff85c8">Scene::VideoProcessing</text>
+  <text x="634" y="204" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#8b82a8">holds a second enum:</text>
+  <text x="634" y="232" font-family="DejaVu Sans Mono, Consolas, monospace" font-size="17" fill="#c8a0ff">VideoProcessingState</text>
+
+  <g font-family="DejaVu Sans Mono, Consolas, monospace" font-size="19" text-anchor="middle">
+    <rect x="634" y="250" width="236" height="48" rx="10" fill="#2a2145" stroke="#c8a0ff" stroke-opacity="0.5"/>
+    <text x="752" y="281" fill="#e8e0ff">Convert</text>
+    <rect x="886" y="250" width="236" height="48" rx="10" fill="#2a2145" stroke="#c8a0ff" stroke-opacity="0.5"/>
+    <text x="1004" y="281" fill="#e8e0ff">Compress</text>
+
+    <rect x="634" y="312" width="236" height="48" rx="10" fill="#2a2145" stroke="#c8a0ff" stroke-opacity="0.5"/>
+    <text x="752" y="343" fill="#e8e0ff">Trim</text>
+    <rect x="886" y="312" width="236" height="48" rx="10" fill="#2a2145" stroke="#c8a0ff" stroke-opacity="0.5"/>
+    <text x="1004" y="343" fill="#e8e0ff">Merge</text>
+
+    <rect x="634" y="374" width="236" height="48" rx="10" fill="#2a2145" stroke="#c8a0ff" stroke-opacity="0.5"/>
+    <text x="752" y="405" fill="#e8e0ff">Extraction</text>
+    <rect x="886" y="374" width="236" height="48" rx="10" fill="#ff85c8"/>
+    <text x="1004" y="405" fill="#14101f" font-weight="700">Resize</text>
+  </g>
+  <text x="634" y="464" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="15" fill="#ff85c8">Active variant = the only screen drawn, the only keys handled.</text>
+
+  <!-- Bottom takeaways -->
+  <g font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+    <circle cx="58" cy="534" r="5" fill="#ff85c8"/>
+    <text x="72" y="540" font-size="18" font-weight="700" fill="#ffffff">Render</text>
+    <text x="72" y="564" font-size="14" fill="#c8a0ff">One match picks what gets drawn</text>
+
+    <circle cx="438" cy="534" r="5" fill="#ff85c8"/>
+    <text x="452" y="540" font-size="18" font-weight="700" fill="#ffffff">Input</text>
+    <text x="452" y="564" font-size="14" fill="#c8a0ff">Keys routed by (scene, state)</text>
+
+    <circle cx="818" cy="534" r="5" fill="#ff85c8"/>
+    <text x="832" y="540" font-size="18" font-weight="700" fill="#ffffff">Safety</text>
+    <text x="832" y="564" font-size="14" fill="#c8a0ff">New scene? Draw match won't compile till handled</text>
+
+    <text x="50" y="606" font-size="14" fill="#8b82a8">github.com/Marqed4/divaffmpeg</text>
+  </g>
+</svg>

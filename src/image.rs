@@ -303,7 +303,7 @@ pub fn render(
 
     //                      <-- DIRECTIONS -->
     match state {
-        ImageProcessingState::Default => {},
+        ImageProcessingState::Default => component::render_tab_description(frame, inner[5], component::TabSet::Image, menu.selected_row, menu.selected_column),
         ImageProcessingState::Convert => {
             convert_state.poll_job();
             let (rows, fields) = screen_layout(&inner);
@@ -537,8 +537,9 @@ pub fn render(
     }
 
     frame.render_widget(selection_guide, inner[1]);
-    frame.render_widget(selectable_tabs, inner[3]);
-    frame.render_widget(explanation_tabs, inner[4]);
+    let (tools_area, guides_area) = component::render_tab_row_labels(frame, inner[3], inner[4]);
+    frame.render_widget(selectable_tabs, tools_area);
+    frame.render_widget(explanation_tabs, guides_area);
     // Felix instead of Video's mascot or Audio's EMO_POP, so a glance at the art is
     // enough to tell which of the three scenes you're standing in.
     background::render_felix_bottom_right(frame, art_area(&inner));

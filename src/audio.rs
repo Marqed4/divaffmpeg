@@ -220,7 +220,7 @@ pub fn render(
     // Explanations run down the LEFT side of inner[6], sharing rows with the
     // art on the right, art's own rect/rendering stays untouched.
     match state {
-        AudioProcessingState::Default => {},
+        AudioProcessingState::Default => component::render_tab_description(frame, inner[5], component::TabSet::Audio, menu.selected_row, menu.selected_column),
         AudioProcessingState::Convert => {
             convert_state.poll_job();
 
@@ -795,8 +795,9 @@ pub fn render(
     }
 
     frame.render_widget(selection_guide, inner[1]);
-    frame.render_widget(selectable_tabs, inner[3]);
-    frame.render_widget(explanation_tabs, inner[4]);
+    let (tools_area, guides_area) = component::render_tab_row_labels(frame, inner[3], inner[4]);
+    frame.render_widget(selectable_tabs, tools_area);
+    frame.render_widget(explanation_tabs, guides_area);
     // EMO_POP instead of the Video scene's mascot, so a glance at the art is
     // enough to tell which half of the app you're standing in.
     background::render_emo_pop_bottom_right(frame, art_area(&inner));

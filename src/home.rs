@@ -147,6 +147,7 @@ pub fn render(frame: &mut Frame<'_>, _state: HomeState, menu: &HomeMenuState) {
 
     frame.render_widget(selection_guide, inner[1]);
     frame.render_widget(directions_tabs, centered_area_below);
+    component::render_home_description(frame, Rect { y: inner[3].y + 2, ..inner[3] }, menu.selected);
     background::render_felix_bottom_right(frame, columns[1]);
     frame.render_widget(component::social_footer_hyperlinks(rows[1].width, rows[1].height), rows[1]);
 }

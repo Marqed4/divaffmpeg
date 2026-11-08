@@ -1,7 +1,7 @@
 use ratatui_textarea::TextArea;
 
 use super::shared::{
-    cycle, default_output_path, new_path_field, strip_quotes, spawn_ffmpeg_job,
+    cycle, default_output_path, new_path_field, set_extension, strip_quotes, spawn_ffmpeg_job,
     FfmpegJob, FieldSet, MenuState,
 };
 
@@ -110,14 +110,7 @@ pub fn push_keep_quality_args(args: &mut Vec<String>, output: &str) {
 /// Swaps whatever extension the user typed for the chosen format's own, so the
 /// container and the filename can never disagree about what the file is.
 pub fn force_image_extension(output: &mut String, format: ImageFormat) {
-    let name_start = output.rfind(['/', '\\']).map(|i| i + 1).unwrap_or(0);
-    if let Some(dot) = output.rfind('.') {
-        if dot > name_start {
-            output.truncate(dot);
-        }
-    }
-    output.push('.');
-    output.push_str(format.extension());
+    set_extension(output, format.extension());
 }
 
 /// The output path the user typed, or a `name_suffix.ext` sibling of the input if

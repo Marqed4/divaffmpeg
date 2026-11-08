@@ -197,7 +197,7 @@ pub(crate) fn field_block<F: FieldSet>(field: F, focused: F, editing: bool) -> B
 /// Widest tab row ("Convert Guide | Compress Guide | ...") plus a little slack.
 /// Above this width the art can climb past the tab rows without colliding.
 /// (Six equal-width columns: 82 label cols + 12 tab padding + 15 dividers = 109.)
-const TABS_RESERVED_COLS: u16 = 110;
+const TABS_RESERVED_COLS: u16 = 119; // 110 of tabs + the 9-col "Tools" label
 
 /// The art is taller than `inner[6]`, so it loses its head when it only gets
 /// that slot. Hand it the blank rows above too: always the explanation/UI band
@@ -216,26 +216,61 @@ pub(crate) fn art_area(inner: &[Rect]) -> Rect {
     }
 }
 
-pub(crate) fn render_path_field<F: FieldSet>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, text_area: &TextArea<'static>, area: Rect) {
+pub(crate) fn render_path_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, text_area: &TextArea<'static>, area: Rect) {
+    let is_focused = focused == field;
+    let typing_here = is_focused && editing;
+    let text = text_area.lines().join("");
+    component::note_path(&text);
+    if is_focused { component::note_focus(component::FocusKind::Text, editing); }
+
     let block = field_block(field, focused, editing);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    frame.render_widget(text_area, inner);
+    if text.is_empty() && !typing_here {
+        // An empty box reads as broken; say what it wants and how to fill it.
+        frame.render_widget(
+            Paragraph::new("press ENTER to type").style(Style::default().fg(Color::Rgb(110, 110, 110)).add_modifier(Modifier::ITALIC)),
+            inner,
+        );
+    } else {
+        frame.render_widget(text_area, inner);
+    }
 }
 
-pub(crate) fn render_value_field<F: FieldSet>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, value: &str, area: Rect) {
+pub(crate) fn render_value_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, value: &str, area: Rect) {
+    // The run button is drawn by this same helper as the option boxes; its label gives it away.
+    let is_button = field.label().to_string().contains('▶');
+    let blocked = is_button && component::paths_empty();
+    if focused == field {
+        component::note_focus(if is_button { component::FocusKind::Run } else { component::FocusKind::Choice }, editing);
+        if blocked { component::note_run_blocked(); }
+    }
+
     let block = field_block(field, focused, editing);
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    frame.render_widget(
-        Paragraph::new(value).alignment(Alignment::Center).style(Style::default().fg(Color::White)),
-        inner,
-    );
+
+    let (shown, style) = if is_button {
+        let style = if blocked {
+            Style::default().fg(Color::Rgb(110, 110, 110))
+        } else {
+            Style::default().fg(Color::Rgb(255, 133, 200)).add_modifier(Modifier::BOLD)
+        };
+        (format!("[ {value} ]"), style)
+    } else if value == "n/a" {
+        (value.to_string(), Style::default().fg(Color::Rgb(110, 110, 110)))
+    } else {
+        // W/S cycles these, so show them as changeable rather than as a label.
+        (format!("▲ {value} ▼"), Style::default().fg(Color::White))
+    };
+    frame.render_widget(Paragraph::new(shown).alignment(Alignment::Center).style(style), inner);
 }
 
 /// Draws a field as a filled bar instead of a static label, for values picked
 /// off a continuous range (compress's CRF slider) rather than a fixed list.
-pub(crate) fn render_slider_field<F: FieldSet>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, ratio: f64, label: String, area: Rect) {
+pub(crate) fn render_slider_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, ratio: f64, label: String, area: Rect) {
+    if focused == field { component::note_focus(component::FocusKind::Choice, editing); }
+    let label = format!("◂ {label} ▸");
     let block = field_block(field, focused, editing);
     let inner = block.inner(area);
     frame.render_widget(block, area);
@@ -246,21 +281,16 @@ pub(crate) fn render_slider_field<F: FieldSet>(frame: &mut Frame<'_>, field: F, 
     frame.render_widget(gauge, inner);
 }
 
-pub(crate) fn render_intro_and_status(frame: &mut Frame<'_>, rows: &[Rect], job: Option<&FfmpegJob>, verb: &str, idle_msg: &str) {
-    let intro_text = "'\x1b[38;5;218m\x1b[1mWASD\x1b[22m\x1b[39m'/arrow-key equivalents to move between fields below \u{2022} '\x1b[38;5;218m\x1b[1mA\x1b[22m\x1b[39m'/'\x1b[38;5;218m\x1b[1mleft arrow-key\x1b[22m\x1b[39m' changes focus, W/S cycles a value \u{2022} '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m' EDITS PATH or runs the job.";
-    frame.render_widget(
-        Paragraph::new(styles::left_directions(rows[0].width, rows[0].height).render(intro_text).as_bytes().into_text().unwrap()),
-        rows[0],
-    );
-
+pub(crate) fn render_intro_and_status(_frame: &mut Frame<'_>, rows: &[Rect], job: Option<&FfmpegJob>, verb: &str, idle_msg: &str) {
+    // rows[0] becomes the context-sensitive key hint and rows[1] the status line; both
+    // are drawn by `component::flush_hint` once the fields have reported what is focused
+    // and what the output path is.
     let status_text: String = match job {
         Some(job) => job.status_text(verb),
         None => idle_msg.to_string(),
     };
-    frame.render_widget(
-        Paragraph::new(styles::left_directions(rows[1].width, rows[1].height).render(&status_text).as_bytes().into_text().unwrap()),
-        rows[1],
-    );
+    let finished = job.map(|j| j.ratio() >= 1.0).unwrap_or(false);
+    component::note_status_areas(rows[0], rows[1], status_text, finished);
 }
 
 pub(crate) fn render_progress_gauge(frame: &mut Frame<'_>, area: Rect, job: Option<&FfmpegJob>) {
@@ -368,7 +398,7 @@ pub fn render(
     // Explanations run down the LEFT side of inner[6], sharing rows with the
     // art on the right, art's own rect/rendering stays untouched.
     match state {
-        VideoProcessingState::Default => {},
+        VideoProcessingState::Default => component::render_tab_description(frame, inner[5], component::TabSet::Video, menu.selected_row, menu.selected_column),
         VideoProcessingState::Convert => {
             convert_state.poll_job();
 
@@ -889,8 +919,9 @@ pub fn render(
     }
 
     frame.render_widget(selection_guide, inner[1]);
-    frame.render_widget(selectable_tabs, inner[3]);
-    frame.render_widget(explanation_tabs, inner[4]);
+    let (tools_area, guides_area) = component::render_tab_row_labels(frame, inner[3], inner[4]);
+    frame.render_widget(selectable_tabs, tools_area);
+    frame.render_widget(explanation_tabs, guides_area);
     background::render_bottom_right(frame, art_area(&inner));
     frame.render_widget(component::social_footer_hyperlinks(inner[7].width, inner[7].height), inner[7]);
 }

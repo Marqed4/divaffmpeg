@@ -1,4 +1,4 @@
-use std::{fs::File, io::{self, Stdout}, rc::Rc};
+use std::{io::{self, Stdout}, rc::Rc};
 use ansi_to_tui::IntoText as _;
 use std::time::Duration;
 use crossterm::{
@@ -14,9 +14,7 @@ use crossterm::{
 use ratatui::prelude::*;
 use ratatui::widgets::*;
 
-use std::fs::OpenOptions;
 use std::io::Write;
-use chrono::Utc;
 
 mod home;
 mod video;
@@ -25,6 +23,7 @@ mod image;
 mod styles;
 mod component;
 mod background;
+mod logging;
 mod explanations;
 mod implementations;
 
@@ -65,16 +64,48 @@ enum Scene {
     Exit,
 }
 
-/// Logs live in %LOCALAPPDATA%\DivaFFMPEG\log so the app works when installed under
-/// Program Files (not writable) and regardless of the launch directory.
-fn log_dir() -> std::path::PathBuf {
-    let base = std::env::var_os("LOCALAPPDATA")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("."));
-    base.join("DivaFFMPEG").join("log")
+/// Puts the terminal back (cooked mode, main screen) when dropped, so an early `?` return
+/// can never leave the user's shell in raw mode on the alternate screen.
+struct TerminalGuard;
+
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let _ = disable_raw_mode();
+        let _ = execute!(io::stdout(), LeaveAlternateScreen);
+    }
 }
 
+/// One-line description of where the user is, for the navigation log. Only the sub-state of
+/// the scene that is actually on screen is shown.
+fn where_am_i(
+    scene: Scene,
+    video: VideoProcessingState,
+    audio: AudioProcessingState,
+    image: ImageProcessingState,
+) -> String {
+    match scene {
+        Scene::VideoProcessing => format!("VideoProcessing/{video:?}"),
+        Scene::AudioProcessing => format!("AudioProcessing/{audio:?}"),
+        Scene::ImageProcessing => format!("ImageProcessing/{image:?}"),
+        other => format!("{other:?}"),
+    }
+}
+
+/// Every run is logged, including the way out: a failure inside `run` is written to the log
+/// instead of vanishing as a bare exit code.
 fn main() -> Result<(), io::Error> {
+    let result = run();
+    match &result {
+        Ok(()) => logging::finish("normal exit"),
+        Err(e) => {
+            logging::error(&format!("fatal: {e} ({:?})", e.kind()));
+            logging::finish("error exit");
+        }
+    }
+    result
+}
+
+fn run() -> Result<(), io::Error> {
 
     //                      <-- COMMAND LINE -->
     // `divaffmpeg` and `divaffmpeg diva` both launch the editor.
@@ -93,30 +124,22 @@ fn main() -> Result<(), io::Error> {
         }
     }
 
+    //                      <-- LOGGING -->
+    // Opens this session's log file (see logging.rs). It happens after the command line is
+    // handled so `--version` and the usage text never create a log. `filename` is the same
+    // file the ffmpeg jobs append their own start / finish / stderr lines to.
+    let filename: String = logging::init().to_string_lossy().into_owned();
+    component::set_log_path(&filename);
+
     //                      <-- ENABLE TERMINAL -->
     enable_raw_mode()?;
+    let _terminal_guard = TerminalGuard;
     let mut stdout: Stdout = io::stdout();
 
     // The way 'execute!(stdout, EnterAlternateScreen)?;' works is by pushing invisible ascii
     // characters on the screen clearing chatter that was released from previous
     // use including compiling the .exe or any other related executions and. E.g., \x1b[?1049h
     execute!(stdout, EnterAlternateScreen)?;
-
-    //                      <-- LOGGING APPLICATION STATE -->
-    // This uses the standard write and file opening crates, as well as the chrono package to
-    // accurately create a .log file that can be written to during a session of this terminal application.
-    std::fs::create_dir_all(log_dir())?;
-    let filename: String = log_dir()
-        .join(format!("DivaFFMPEG-{}.log", Utc::now().format("%Y-%m-%d_%H-%M-%S")))
-        .to_string_lossy()
-        .into_owned();
-    let mut _file: File = OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(&filename)?;
-
-    // Logging Var
-    let mut last_logged_state = String::new();
 
     let backend: CrosstermBackend<Stdout> = CrosstermBackend::new(stdout);
     let mut terminal: Terminal<CrosstermBackend<Stdout>> = Terminal::new(backend)?;
@@ -172,12 +195,15 @@ fn main() -> Result<(), io::Error> {
     // OSC-8 hyperlink can be stamped over it after ratatui finishes drawing.
     let mut footer_rect: Option<Rect> = None;
 
+    logging::info("ui ready, scene Start");
+
     loop
     {
         terminal.draw(|frame| {
             // Creates our terminal frame.
             let size: Rect = frame.area();
             footer_rect = None;
+            component::begin_frame();
 
             match current_scene {
                 //                      <-- EXIT SCENE -->
@@ -219,11 +245,6 @@ fn main() -> Result<(), io::Error> {
                     frame.render_widget(exit_page, inner[0]);
                     frame.render_widget(component::social_footer_hyperlinks(inner[3].width, inner[3].height), inner[3]);
                     footer_rect = Some(inner[3]);
-
-                    if last_logged_state != "Exit Screen" {
-                        let _ = writeln!(_file, "Entered the exit screen at {}.", Utc::now().format("%H-%M-%S"));
-                        last_logged_state = "Exit Screen".to_string();
-                    }
                 },
 
                 //                      <-- START SCENE -->
@@ -342,11 +363,6 @@ fn main() -> Result<(), io::Error> {
                     frame.render_widget(directions, inner[1]);
                     frame.render_widget(component::social_footer_hyperlinks(inner[4].width, inner[4].height), inner[4]);
                     footer_rect = Some(inner[4]);
-
-                    if last_logged_state != "Start Screen" {
-                        let _ = writeln!(_file, "Entered the start screen at {}.", Utc::now().format("%H-%M-%S"));
-                        last_logged_state = "Start Screen".to_string();
-                    }
                 },
 
                 //                      <-- HOME SCENE -->
@@ -407,6 +423,7 @@ fn main() -> Result<(), io::Error> {
                     );
                 },
             }
+            component::flush_hint(frame);
         })?;
 
         // Ratatui's diffed buffer has no notion of OSC-8, so the footer's real, clickable
@@ -421,9 +438,18 @@ fn main() -> Result<(), io::Error> {
 
         // The purpose of this block is to catch key strokes that trigger events and change code state.
         if event::poll(Duration::from_millis(10))? {
-            if let Event::Key(k) = event::read()? {
+            let ev = event::read()?;
+            if let Event::Resize(w, h) = ev {
+                logging::info(&format!("terminal resized to {w}x{h}"));
+            }
+            if let Event::Key(k) = ev {
                 if k.kind == event::KeyEventKind::Press {
+                    let before = where_am_i(current_scene, video_state, audio_state, image_state);
                     match (current_scene, k.code) {
+                        // ENTER on a run button whose paths are empty used to do nothing at all;
+                        // say why instead. Only set when run is focused and not being edited.
+                        (_, KeyCode::Enter) if component::run_blocked() => component::flash_blocked(),
+
                         //                      <-- FIELD TEXT-EDIT KEY EVENTS -->
                         // While a text field is being edited, every key (including 'q') must be
                         // forwarded to the textarea instead of being caught by a global shortcut.
@@ -863,36 +889,26 @@ fn main() -> Result<(), io::Error> {
                         (scene, KeyCode::Char('q')) if scene != Scene::Exit => {
                             previous_scene = scene;
                             current_scene = Scene::Exit;
-
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
                         },
                         (Scene::Exit, KeyCode::Char('q')) => {
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
+                            logging::info("quit confirmed on the exit screen");
 
                             // Stop the application.
                             break;
                         },
                         (Scene::Exit, KeyCode::Esc) => {
                             current_scene = previous_scene;
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
                         },
 
                         //                      <-- START SCENE KEY EVENTS -->
                         // If the app has just started, entering advances us to the home menu.
                         (Scene::Start, KeyCode::Enter) => {
                             current_scene = Scene::Home;
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
                         },
 
                         //                      <-- HOME SCENE KEY EVENTS -->
                         (Scene::Home, KeyCode::Esc) => {
                             current_scene = Scene::Start;
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
                         },
                         (Scene::Home, KeyCode::Left) | (Scene::Home, KeyCode::Char('a')) => home_menu.previous(),
                         (Scene::Home, KeyCode::Right) | (Scene::Home, KeyCode::Char('d')) => home_menu.next(),
@@ -905,9 +921,6 @@ fn main() -> Result<(), io::Error> {
                                 HomeState::Audio => Scene::AudioProcessing,
                                 HomeState::Default => Scene::Home,
                             };
-
-                            writeln!(_file, "State: '{:?}' at {} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), k.code)?;
                         },
 
                         //                      <-- AUDIO CONVERT FIELD NAVIGATION KEY EVENTS -->
@@ -1076,9 +1089,6 @@ fn main() -> Result<(), io::Error> {
                         (Scene::AudioProcessing, KeyCode::Enter) => {
                             audio_state = audio_menu.selected_state();
                             previous_scene = Scene::AudioProcessing;
-
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), audio_menu, k.code)?;
                         },
 
                         (Scene::AudioProcessing, KeyCode::Esc) => {
@@ -1089,9 +1099,6 @@ fn main() -> Result<(), io::Error> {
                             } else {
                                 current_scene = Scene::Home;
                             }
-
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), audio_menu, k.code)?;
                         },
 
                         //                      <-- CONVERT FIELD NAVIGATION KEY EVENTS -->
@@ -1205,7 +1212,7 @@ fn main() -> Result<(), io::Error> {
                             },
                         (Scene::VideoProcessing, KeyCode::Enter) if video_state == VideoProcessingState::Extraction => {
                             match extraction_state.menu.focus_field() {
-                                VideoExtractionField::Input | VideoExtractionField::OutputPath => extraction_state.menu.editing = true,
+                                VideoExtractionField::Input | VideoExtractionField::OutputPath | VideoExtractionField::Start | VideoExtractionField::End => extraction_state.menu.editing = true,
                                 VideoExtractionField::Run => extraction_state.start_extraction(&filename),
                                 _ => {},
                             }
@@ -1236,9 +1243,6 @@ fn main() -> Result<(), io::Error> {
                         (Scene::VideoProcessing, KeyCode::Enter) => {
                             video_state = video_menu.selected_state();
                             previous_scene = Scene::VideoProcessing;
-
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), video_menu, k.code)?;
                         },
 
                         (Scene::VideoProcessing, KeyCode::Esc) => {
@@ -1249,8 +1253,6 @@ fn main() -> Result<(), io::Error> {
                                 current_scene = Scene::Home;
                             }
                             
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), video_menu, k.code)?;
                         },
 
                         //                      <-- IMAGE FIELD NAVIGATION KEY EVENTS -->
@@ -1401,9 +1403,6 @@ fn main() -> Result<(), io::Error> {
                         (Scene::ImageProcessing, KeyCode::Enter) => {
                             image_state = image_menu.selected_state();
                             previous_scene = Scene::ImageProcessing;
-
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), image_menu, k.code)?;
                         },
 
                         (Scene::ImageProcessing, KeyCode::Esc) => {
@@ -1414,12 +1413,16 @@ fn main() -> Result<(), io::Error> {
                             } else {
                                 current_scene = Scene::Home;
                             }
-
-                            writeln!(_file, "State: '{:?}' at {} showing {:?} because '{:?}' was pressed.",
-                                current_scene, Utc::now().format("%H-%M-%S"), image_menu, k.code)?;
                         },
 
                         _ => {}
+                    }
+
+                    // One place logs every screen change, whichever key arm caused it. Typed
+                    // text is never logged: only the screen the key moved the user to.
+                    let after = where_am_i(current_scene, video_state, audio_state, image_state);
+                    if before != after {
+                        logging::info(&format!("screen {before} -> {after} (key {:?})", k.code));
                     }
                 }
             }

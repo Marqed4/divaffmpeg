@@ -184,6 +184,17 @@ fn for_each_stderr_line(stderr: impl Read, mut on_line: impl FnMut(&str)) {
 /// Spawns ffmpeg with the given args in the background, streaming progress back
 /// through the returned job and appending a full run log to `log_path`.
 pub fn spawn_ffmpeg_job(args: Vec<String>, log_path: &str, job_name: &str) -> FfmpegJob {
+    spawn_ffmpeg_job_cleanup(args, log_path, job_name, Vec::new())
+}
+
+/// Same as `spawn_ffmpeg_job`, but deletes `cleanup` (temp files the job needed,
+/// like Merge's concat list) once ffmpeg has exited, whether it succeeded or not.
+pub fn spawn_ffmpeg_job_cleanup(
+    args: Vec<String>,
+    log_path: &str,
+    job_name: &str,
+    cleanup: Vec<PathBuf>,
+) -> FfmpegJob {
     let command_line = format!("{} {}", ffmpeg_binary().display(), args.join(" "));
     let log_path = log_path.to_string();
     let job_name = job_name.to_string();
@@ -249,6 +260,10 @@ pub fn spawn_ffmpeg_job(args: Vec<String>, log_path: &str, job_name: &str) -> Ff
             }
         }
 
+        for path in &cleanup {
+            let _ = std::fs::remove_file(path);
+        }
+
         let _ = tx.send(JobMsg::Done(result));
     });
 
@@ -310,6 +325,19 @@ fn split_extension(path: &str) -> (&str, Option<&str>) {
         },
         _ => (path, None),
     }
+}
+
+/// Swaps the extension of `output` for `ext` (no leading dot). Only a dot in the
+/// file name counts, so a folder like "C:/me.v2/out" is never cut in half.
+pub fn set_extension(output: &mut String, ext: &str) {
+    let name_start = output.rfind(['/', '\\']).map(|i| i + 1).unwrap_or(0);
+    if let Some(dot) = output.rfind('.') {
+        if dot > name_start {
+            output.truncate(dot);
+        }
+    }
+    output.push('.');
+    output.push_str(ext);
 }
 
 /// Builds a default sibling output path (`name_suffix.ext`) from an input path,

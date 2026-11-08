@@ -1,7 +1,7 @@
 use ratatui_textarea::TextArea;
 
 use super::shared::{
-    cycle, new_path_field, strip_quotes, spawn_ffmpeg_job,
+    cycle, new_path_field, set_extension, strip_quotes, spawn_ffmpeg_job,
     ConvertCodec, ConvertFps, FfmpegJob, FieldSet, MenuState,
 };
 
@@ -189,11 +189,7 @@ impl VideoConvertState {
         }
 
         // Swap in the chosen format's extension, replacing whatever the user typed (if any).
-        if let Some(dot) = output.rfind('.') {
-            output.truncate(dot);
-        }
-        output.push('.');
-        output.push_str(self.format.extension());
+        set_extension(&mut output, self.format.extension());
 
         let mut args: Vec<String> = vec!["-y".into(), "-i".into(), input];
 
