@@ -1,3 +1,4 @@
+// Home menu: pick Image, Video or Audio.
 use std::{rc::Rc, usize};
 use ansi_to_tui::IntoText as _;
 use ratatui::prelude::*;
@@ -79,10 +80,7 @@ pub fn render(frame: &mut Frame<'_>, _state: HomeState, menu: &HomeMenuState) {
 
     frame.render_widget(home_block, outer[0]);
 
-    // Split off the footer row first, then give Felix his own right-hand
-    // column for the rest - his art no longer shares rows with the centered
-    // guide/tabs text, so there's no width to reserve or "climb" threshold
-    // to fight over: he's always full height and they never collide.
+    // Footer row first, then Felix gets his own full-height right column so the art never collides with the text.
     let rows: Rc<[Rect]> = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -116,8 +114,7 @@ pub fn render(frame: &mut Frame<'_>, _state: HomeState, menu: &HomeMenuState) {
         .map(|s| Line::from(s.label()))
         .collect();
 
-    // width of titles + " | " dividers between them, plus a safety margin since
-    // emoji glyph width is often undercounted, which was truncating the last label.
+    // Tab width: labels + " | " dividers + margin (emoji widths get undercounted and cut the last label).
     let divider_width = 3; // " | "
     let safety_margin = 2;
     let content_width: u16 = titles.iter()

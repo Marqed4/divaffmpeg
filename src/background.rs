@@ -180,8 +180,7 @@ pub const EMO_POP_BOTTOM: &str = r#"
 ⠀⠀⠀⠀⠀⠀⢸⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀
 "#;
 
-// Renders `HOT_GIRL` pinned to the bottom-right of `area`, cropped
-// from the top/left when the area is too small to show it in full.
+// HOT_GIRL pinned bottom-right of `area`, cropped top/left if too small.
 pub fn render_bottom_right(frame: &mut Frame, area: Rect) {
     let lines: Vec<&str> = HOT_GIRL.lines().filter(|l| !l.is_empty()).collect();
     let art_height: u16 = lines.len() as u16;
@@ -216,8 +215,7 @@ pub fn render_bottom_right(frame: &mut Frame, area: Rect) {
     frame.render_widget(bg, target);
 }
 
-// Widest line of `FELIX_ARGYLE`, so callers can reserve columns for it
-// before deciding how far up/left the art is allowed to climb.
+// Widest line of FELIX_ARGYLE (columns to reserve).
 pub fn felix_art_width() -> u16 {
     FELIX_ARGYLE
         .lines()
@@ -227,10 +225,7 @@ pub fn felix_art_width() -> u16 {
         .unwrap_or(0)
 }
 
-// Renders `FELIX_ARGYLE` pinned to the bottom-right of `area`, cropped
-// from the top/left when the area is too small to show it in full.
-// Same crop/place logic as `render_bottom_right`, kept separate since
-// each mascot gets its own tint.
+// FELIX_ARGYLE pinned bottom-right; same crop logic as `render_bottom_right`, own tint.
 pub fn render_felix_bottom_right(frame: &mut Frame, area: Rect) {
     let lines: Vec<&str> = FELIX_ARGYLE.lines().filter(|l| !l.is_empty()).collect();
     let art_height: u16 = lines.len() as u16;
@@ -283,21 +278,18 @@ fn bottom_right_rect(width: u16, height: u16, area: Rect) -> Rect {
         .split(vertical[1])[1]
 }
 
-/// Renders `ASTOLFO_TOP` horizontally centered and pinned to the BOTTOM of
-/// `area`, so the art meets the directions bar directly beneath it with no
-/// gap. If the art is taller than `area`, rows are cropped off the TOP so the
-/// half that joins the bar stays visible.
+/// ASTOLFO_TOP centered at the bottom of `area`, meeting the directions bar below it.
+/// Too tall: crops rows off the top so the half touching the bar stays visible.
 pub fn render_diva_top(frame: &mut Frame, area: Rect) {
     let lines: Vec<&str> = ASTOLFO_TOP.lines().filter(|l| !l.is_empty()).collect();
     let art_height: u16 = lines.len() as u16;
     let art_width: u16 = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as u16;
 
-    // How many rows we actually have to work with.
+    // Rows available.
     let avail_height: u16 = area.height;
     let avail_width: u16 = area.width;
 
-    // If the art is taller than available space, crop rows off the TOP
-    // so the bottom half (what was being clipped) becomes visible.
+    // Too tall: crop from the top so the bar-side half shows.
     let visible_lines: Vec<&str> = if art_height > avail_height {
         let skip: usize = (art_height - avail_height) as usize;
         lines.into_iter().skip(skip).collect()
@@ -324,10 +316,8 @@ pub fn render_diva_top(frame: &mut Frame, area: Rect) {
     frame.render_widget(bg, target);
 }
 
-/// Renders `ASTOLFO_BOTTOM` horizontally centered and pinned to the TOP of
-/// `area`, so it continues straight down from the directions bar above it.
-/// If the art is taller than `area`, rows are cropped off the BOTTOM: the
-/// skirt joining the bar stays, the feet lose out on short terminals.
+/// ASTOLFO_BOTTOM centered at the top of `area`, continuing from the bar above it.
+/// Too tall: crops rows off the bottom (the feet go first on short terminals).
 pub fn render_diva_bottom(frame: &mut Frame, area: Rect) {
     let lines: Vec<&str> = ASTOLFO_BOTTOM.lines().filter(|l| !l.is_empty()).collect();
     let art_height: u16 = lines.len() as u16;
@@ -431,17 +421,9 @@ pub fn render_emo_pop_bottom(frame: &mut Frame, area: Rect) {
     frame.render_widget(bg, target);
 }
 
-/// Renders EMO_POP as a single piece pinned to the bottom-right of `area`.
-///
-/// The art is stored in two halves because the start screen splits them across
-/// two rows with a paragraph wedged between, see the comment above
-/// `EMO_POP_BOTTOM`. Anywhere else the halves simply join back up, so this
-/// chains the two line lists and treats the result as one tall mascot. The
-/// connector line that the start screen draws separately is not needed here:
-/// `EMO_POP_TOP` already ends where `EMO_POP_BOTTOM` begins.
-///
-/// Same crop/place logic as `render_bottom_right` and `render_felix_bottom_right`,
-/// kept separate since each mascot gets its own tint.
+/// EMO_POP pinned bottom-right as one piece. The art is stored as two halves (the start screen
+/// splits them around a paragraph, see `EMO_POP_BOTTOM`); here they are chained back together.
+/// Same crop logic as `render_bottom_right`, own tint.
 pub fn render_emo_pop_bottom_right(frame: &mut Frame, area: Rect) {
     let lines: Vec<&str> = EMO_POP_TOP
         .lines()

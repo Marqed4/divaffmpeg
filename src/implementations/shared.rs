@@ -9,12 +9,8 @@ use chrono::Utc;
 
 use ratatui_textarea::TextArea;
 
-/// Resolve ffmpeg binary: bundled copy next to the exe wins over PATH,
-/// so the app works standalone once shipped with an `ffmpeg` folder alongside it.
-/// Resolve ffprobe binary: it ships in the same folder as ffmpeg, so reuse
-/// whichever folder `ffmpeg_binary` picked. Without this, a machine that only has
-/// the bundled ffmpeg (nothing on PATH) can't probe, and the resize fields never auto-fill.
-/// Falls back to plain "ffprobe" on PATH if no bundled copy is found.
+/// Resolve ffprobe: it ships beside ffmpeg, so reuse ffmpeg's folder (needed when only the bundled
+/// ffmpeg exists, or the resize fields can't auto-fill). Falls back to "ffprobe" on PATH.
 pub fn ffprobe_binary() -> PathBuf {
     let ffmpeg = ffmpeg_binary();
     if let Some(dir) = ffmpeg.parent() {
@@ -26,6 +22,7 @@ pub fn ffprobe_binary() -> PathBuf {
     PathBuf::from("ffprobe")
 }
 
+/// Resolve ffmpeg: a bundled copy next to the exe wins over PATH, so a shipped `ffmpeg` folder works standalone.
 pub fn ffmpeg_binary() -> PathBuf {
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
@@ -55,10 +52,7 @@ pub fn ffmpeg_binary() -> PathBuf {
 }
 
 //                      <-- GENERIC FIELD / MENU MACHINERY -->
-// Every screen (Convert/Compress/Trim/Merge) has its own field enum and its
-// own set of options, but they all need the same "focus one of N fields,
-// cycle a value, edit a path" bookkeeping. This trait + generic state is
-// what keeps that bookkeeping written exactly once.
+// Generic "focus one of N fields, cycle a value, edit a path" bookkeeping, written once for every screen.
 pub trait FieldSet: Copy + PartialEq + 'static {
     const ALL: &'static [Self];
     fn label(&self) -> &'static str;
@@ -148,11 +142,8 @@ impl FfmpegJob {
 
 }
 
-/// Reads a child's stderr and feeds each "line" to `on_line`. ffmpeg writes its
-/// progress updates (`time=...`) terminated with `\r`, not `\n`, so splitting only
-/// on `\n` (what BufRead::lines does) means every progress tick gets buffered up
-/// and delivered in one lump right before the next real newline. Splitting on
-/// both is what makes the progress bar actually move instead of jumping 0 to 100.
+/// Feeds each stderr "line" to `on_line`. ffmpeg ends progress ticks with `\r`, not `\n`,
+/// so split on both or the progress bar jumps from 0 to 100.
 fn for_each_stderr_line(stderr: impl Read, mut on_line: impl FnMut(&str)) {
     let mut reader = std::io::BufReader::new(stderr);
     let mut line = String::new();
@@ -181,14 +172,12 @@ fn for_each_stderr_line(stderr: impl Read, mut on_line: impl FnMut(&str)) {
     }
 }
 
-/// Spawns ffmpeg with the given args in the background, streaming progress back
-/// through the returned job and appending a full run log to `log_path`.
+/// Runs ffmpeg in the background; progress streams back through the job, full log appended to `log_path`.
 pub fn spawn_ffmpeg_job(args: Vec<String>, log_path: &str, job_name: &str) -> FfmpegJob {
     spawn_ffmpeg_job_cleanup(args, log_path, job_name, Vec::new())
 }
 
-/// Same as `spawn_ffmpeg_job`, but deletes `cleanup` (temp files the job needed,
-/// like Merge's concat list) once ffmpeg has exited, whether it succeeded or not.
+/// Same, but deletes `cleanup` (temp files like Merge's concat list) once ffmpeg exits.
 pub fn spawn_ffmpeg_job_cleanup(
     args: Vec<String>,
     log_path: &str,
@@ -292,9 +281,7 @@ pub fn format_timestamp(secs: f64) -> String {
     format!("{:02}:{:02}:{:02}", total / 3600, (total % 3600) / 60, total % 60)
 }
 
-/// Blocks briefly to ask ffmpeg for a clip's real length: `-i` alone with no
-/// output makes ffmpeg print its "Duration: ..." metadata line and exit
-/// immediately, so this is cheap enough to call right before running a job.
+/// Asks ffmpeg for a clip's length (`-i` alone prints "Duration:" and exits, so it's cheap).
 pub fn probe_duration(input: &str) -> Option<f64> {
     let output = Command::new(ffmpeg_binary())
         .args(["-i", input])
@@ -307,8 +294,7 @@ pub fn probe_duration(input: &str) -> Option<f64> {
     stderr.lines().find_map(|line| parse_tagged_timestamp(line, "Duration: "))
 }
 
-/// Strips a leading/trailing `"` (or `'`) pair, e.g. from Windows "Copy as path".
-/// Without this the quote chars end up as literal bytes in the path arg passed to ffmpeg.
+/// Strips a surrounding quote pair (e.g. from "Copy as path") so it never reaches ffmpeg.
 pub fn strip_quotes(s: &str) -> String {
     let trimmed = s.trim();
     let stripped = trimmed
@@ -327,8 +313,7 @@ fn split_extension(path: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// Swaps the extension of `output` for `ext` (no leading dot). Only a dot in the
-/// file name counts, so a folder like "C:/me.v2/out" is never cut in half.
+/// Swaps the extension of `output` for `ext` (no dot). Only the file name's dot counts.
 pub fn set_extension(output: &mut String, ext: &str) {
     let name_start = output.rfind(['/', '\\']).map(|i| i + 1).unwrap_or(0);
     if let Some(dot) = output.rfind('.') {
@@ -340,8 +325,7 @@ pub fn set_extension(output: &mut String, ext: &str) {
     output.push_str(ext);
 }
 
-/// Builds a default sibling output path (`name_suffix.ext`) from an input path,
-/// used whenever the user leaves the output field blank.
+/// Default sibling output path (`name_suffix.ext`) for a blank output field.
 pub fn default_output_path(input: &str, suffix: &str) -> String {
     let (stem, ext) = split_extension(input);
     match ext {
@@ -402,8 +386,7 @@ impl ConvertFps {
     }
 }
 
-/// Extraction pulls stills off a video, so its rates are frame-sampling
-/// intervals (one still per N seconds), not encode fps like ConvertFps.
+/// Extraction rates are frame-sampling intervals (one still per N seconds), not encode fps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractionFps { EveryFrame, OnePerSecond, OneEvery2s, OneEvery5s, OneEvery10s }
 

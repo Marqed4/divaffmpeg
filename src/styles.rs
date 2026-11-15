@@ -1,7 +1,7 @@
 use lipgloss::prelude::*;
 
-// https://en.wikipedia.org/wiki/ANSI_escape_code brief reading on how ansi escape codes work, and some origin.
-// Thank you to project owner for https://ansi.gabebanks.net/ allowing me to easily generate stylish ansi escape code for this project.
+// Text styles for the screens (lipgloss).
+// Credits: en.wikipedia.org/wiki/ANSI_escape_code, ansi.gabebanks.net (escape code generator).
 
 pub fn title(width: u16, height: u16) -> Style {
     return Style::new()

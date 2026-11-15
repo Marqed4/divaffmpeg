@@ -22,10 +22,8 @@ pub fn social_footer_hyperlinks(width: u16, height: u16) -> Paragraph<'static> {
     return Paragraph::new(styles::link(width, height).render(&footer_raw()).as_bytes().into_text().unwrap());
 }
 
-// Ratatui redraws the buffer cell-by-cell and has no concept of OSC-8, so a real
-// clickable link can't be handed to it through Paragraph/into_text and that's why it gets stripped.
-// This renders the identical, already-centered line and wraps each URL in a raw OSC-8
-// sequence so it's printed straight to the terminal plz see 'main.rs' instead of through ratatui.
+// Ratatui can't carry OSC-8 links, so this renders the same centered line with each URL
+// wrapped in a raw OSC-8 sequence, printed straight to the terminal (see main.rs).
 pub fn social_footer_overlay(width: u16, height: u16) -> String {
     let rendered: String = styles::link(width, height).render(&footer_raw());
 
@@ -40,10 +38,8 @@ fn hyperlink(url: &str) -> String {
 }
 
 //                      <-- CONTEXT HINT BAR + JOB STATUS -->
-// The field helpers in video.rs record, while a frame is drawn, what is focused and
-// what the paths look like. `flush_hint` (called once per frame from main.rs) then
-// draws the key-hint line and the status line from that, so every screen gets them
-// without each one wiring it up. All of it is reset by `begin_frame`.
+// Field helpers in video.rs record what is focused; `flush_hint` (once per frame from main.rs)
+// draws the hint and status lines. `begin_frame` resets it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum FocusKind { None, Text, Choice, Run }
 
@@ -85,8 +81,8 @@ pub fn note_focus(kind: FocusKind, editing: bool) {
     EDITING.with(|v| v.set(editing));
 }
 
-/// Called for every text field. By convention the first two on a screen are the
-/// input and output paths; those are the ones a job can't start without.
+/// Called for every text field. The first two on a screen are the input and output paths,
+/// which a job can't start without.
 pub fn note_path(text: &str) {
     let n = PATHS_SEEN.with(|v| { let n = v.get().saturating_add(1); v.set(n); n });
     if n <= 2 {
@@ -99,8 +95,7 @@ pub fn paths_empty() -> bool { PATHS_EMPTY.with(|v| v.get()) }
 
 pub fn note_run_blocked() { RUN_BLOCKED.with(|v| v.set(true)); }
 
-/// True when the focused field is run and a path it needs is empty, i.e. ENTER
-/// would make `start_*` return without doing anything.
+/// True when ENTER on run would do nothing (a required path is empty).
 pub fn run_blocked() -> bool { RUN_BLOCKED.with(|v| v.get()) }
 
 pub fn flash_blocked() {
@@ -167,8 +162,7 @@ pub fn flush_hint(frame: &mut Frame<'_>) {
 //                      <-- MENU ROW LABELS + TAB DESCRIPTIONS -->
 const LABEL_COLS: u16 = 9;
 
-/// Draws "Tools" / "Guides" labels at the left of the two tab rows and returns the
-/// rects the tab rows should now draw into.
+/// Draws the "Tools" / "Guides" labels left of the tab rows; returns the rects the tab rows use.
 pub fn render_tab_row_labels(frame: &mut Frame<'_>, tools: Rect, guides: Rect) -> (Rect, Rect) {
     let dim = Style::default().fg(Color::Rgb(150, 150, 150));
     let split = |r: Rect| -> (Rect, Rect) {
@@ -207,8 +201,7 @@ const IMAGE_TOOLS: [&str; 6] = [
     "Filter: apply a visual effect such as invert.",
 ];
 
-/// Describes the highlighted tab. Shown in the empty band under the tab rows, which
-/// is blank until a screen is opened.
+/// Describes the highlighted tab, in the band under the tab rows.
 pub fn render_tab_description(frame: &mut Frame<'_>, area: Rect, set: TabSet, row: usize, col: usize) {
     let tools = match set { TabSet::Video => &VIDEO_TOOLS, TabSet::Audio => &AUDIO_TOOLS, TabSet::Image => &IMAGE_TOOLS };
     let col = col.min(5);

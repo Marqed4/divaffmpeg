@@ -7,9 +7,7 @@ pub mod video_extraction;
 pub mod video_resize;
 
 //                      <-- AUDIO SCREENS -->
-// Same one-file-per-operation shape as the video screens above. They're prefixed
-// `audio_` rather than tucked in a submodule so a `Convert`/`Trim` on the audio
-// side can never be mistaken for the video one at the import site.
+// One file per operation, prefixed `audio_` so it can't be mistaken for the video one.
 pub mod audio_convert;
 pub mod audio_extract;
 pub mod audio_trim;
@@ -18,7 +16,7 @@ pub mod audio_fade;
 pub mod audio_volume;
 
 //                      <-- IMAGE SCREENS -->
-// Same one-file-per-operation shape again, prefixed `image_` for the same reason.
+// Same shape, prefixed `image_`.
 pub mod image_convert;
 pub mod image_resize;
 pub mod image_compress;

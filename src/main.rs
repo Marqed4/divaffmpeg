@@ -51,9 +51,7 @@ use implementations::{
 };
 
 //                      <-- SCENE STATE -->
-// Tracks exactly which screen is live at any given time. Using a single enum
-// instead of several independent bools makes it structurally impossible for
-// two scenes to render (or receive key input) in the same frame.
+// One enum for the live screen, so two scenes can never draw or take keys in the same frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Scene {
     Start,
@@ -64,8 +62,7 @@ enum Scene {
     Exit,
 }
 
-/// Puts the terminal back (cooked mode, main screen) when dropped, so an early `?` return
-/// can never leave the user's shell in raw mode on the alternate screen.
+/// Restores the terminal (cooked mode, main screen) on drop, even on an early `?` return.
 struct TerminalGuard;
 
 impl Drop for TerminalGuard {
@@ -75,8 +72,7 @@ impl Drop for TerminalGuard {
     }
 }
 
-/// One-line description of where the user is, for the navigation log. Only the sub-state of
-/// the scene that is actually on screen is shown.
+/// One-line description of the current screen, for the navigation log.
 fn where_am_i(
     scene: Scene,
     video: VideoProcessingState,
@@ -91,8 +87,7 @@ fn where_am_i(
     }
 }
 
-/// Every run is logged, including the way out: a failure inside `run` is written to the log
-/// instead of vanishing as a bare exit code.
+/// Logs the run, including a failure inside `run`, instead of a bare exit code.
 fn main() -> Result<(), io::Error> {
     let result = run();
     match &result {
@@ -125,9 +120,7 @@ fn run() -> Result<(), io::Error> {
     }
 
     //                      <-- LOGGING -->
-    // Opens this session's log file (see logging.rs). It happens after the command line is
-    // handled so `--version` and the usage text never create a log. `filename` is the same
-    // file the ffmpeg jobs append their own start / finish / stderr lines to.
+    // Opens this session's log after the command line is handled (so `--version` makes none). Jobs append to it too.
     let filename: String = logging::init().to_string_lossy().into_owned();
     component::set_log_path(&filename);
 
@@ -136,9 +129,7 @@ fn run() -> Result<(), io::Error> {
     let _terminal_guard = TerminalGuard;
     let mut stdout: Stdout = io::stdout();
 
-    // The way 'execute!(stdout, EnterAlternateScreen)?;' works is by pushing invisible ascii
-    // characters on the screen clearing chatter that was released from previous
-    // use including compiling the .exe or any other related executions and. E.g., \x1b[?1049h
+    // Entering the alternate screen sends hidden escape codes (e.g. ESC[?1049h) that clear earlier output.
     execute!(stdout, EnterAlternateScreen)?;
 
     let backend: CrosstermBackend<Stdout> = CrosstermBackend::new(stdout);
@@ -184,15 +175,12 @@ fn run() -> Result<(), io::Error> {
     let mut image_filter_state: ImageFilterState = ImageFilterState::new();
 
 
-    // Drain any stray input events left over from launching the process
-    // (e.g. the Enter keystroke used to run the binary) so they don't
-    // get misinterpreted as real user input once the app starts.
+    // Drain stray input (e.g. the Enter used to launch the binary) so it isn't read as real input.
     while event::poll(Duration::from_millis(0))? {
         let _ = event::read()?;
     }
 
-    // Tracks where the clickable footer (if any) landed in the last frame, so a real
-    // OSC-8 hyperlink can be stamped over it after ratatui finishes drawing.
+    // Where the clickable footer landed last frame, so an OSC-8 link can be stamped over it after drawing.
     let mut footer_rect: Option<Rect> = None;
 
     logging::info("ui ready, scene Start");
@@ -207,9 +195,7 @@ fn run() -> Result<(), io::Error> {
 
             match current_scene {
                 //                      <-- EXIT SCENE -->
-                // The goal of this block is to render a splash screen for a user who is trying to exit the TUI.
-                // Directions on how to restore the state previous to pressing q outside of a text input situation
-                // are displayed. External links to app support and developer socials are also provided.
+                // Splash for exiting: restore directions plus support and developer links.
                 Scene::Exit => {
                     let outer: Rc<[Rect]> = Layout::default()
                         .direction(Direction::Vertical)
@@ -248,9 +234,7 @@ fn run() -> Result<(), io::Error> {
                 },
 
                 //                      <-- START SCENE -->
-                // The goal of this block is to render a splash screen for those who open the app.
-                // A welcoming text, input directions, and external links to app support and
-                // developer socials should be shown.
+                // Welcome splash: intro text, input directions, support and developer links.
                 Scene::Start => {
                     let outer: Rc<[Rect]> = Layout::default()
                         .direction(Direction::Vertical)
@@ -278,10 +262,7 @@ fn run() -> Result<(), io::Error> {
                         ])
                         .split(intro_inner);
 
-                    // Astolfo's native art is only ~42 cols wide, so giving it the full row leaves a
-                    // wide dead-space column beside it on anything but a narrow terminal. Splitting
-                    // each art row into an art column + a text column fills that space with copy
-                    // instead of blank cells, and keeps the art itself centered within its own column.
+                    // Astolfo's art is ~42 cols wide, so each art row is split into an art column and a text column to fill the space.
                     const ART_COL_WIDTH: u16 = 46;
 
                     let art_row_top: Rc<[Rect]> = Layout::default()
@@ -297,9 +278,7 @@ fn run() -> Result<(), io::Error> {
                     background::render_diva_top(frame, art_row_top[0]);
                     background::render_diva_bottom(frame, art_row_bottom[0]);
 
-                    // One shared box for both blurbs, sized to its content (not the full
-                    // art-column height) and pinned to the top of the column, so there's no
-                    // dead space stretching it down and the eye lands on the directions first.
+                    // One shared box for both blurbs, sized to its content and pinned to the column top so the eye lands on the directions.
                     const INFO_BOX_HEIGHT: u16 = 11;
                     let info_area = Rect {
                         x: art_row_top[1].x,
@@ -366,15 +345,13 @@ fn run() -> Result<(), io::Error> {
                 },
 
                 //                      <-- HOME SCENE -->
-                // The goal of this block is to render the portion of this TUI that displays information
-                // on how to reach and enter abstracted scenes involving image_processing, video_processing, audio_processing, etc.
+                // Home menu: how to reach the image, video and audio scenes.
                 Scene::Home => {
                     home::render(frame, home_state, &home_menu);
                 },
 
                 //                      <-- VIDEO PROCESSING SCENE -->
-                // The goal of this block is to render the portion of this TUI that displays information
-                // and control used for video processing.
+                // Video processing screens.
                 Scene::VideoProcessing => {
                     video::render(
                         frame,
@@ -390,8 +367,7 @@ fn run() -> Result<(), io::Error> {
                 },
 
                 //                      <-- IMAGE PROCESSING SCENE -->
-                // The goal of this block is to render the portion of this TUI that displays information
-                // and control used for image processing.
+                // Image processing screens.
                 Scene::ImageProcessing => {
                     image::render(
                         frame,
@@ -407,8 +383,7 @@ fn run() -> Result<(), io::Error> {
                 },
 
                 //                      <-- AUDIO PROCESSING SCENE -->
-                // The goal of this block is to render the portion of this TUI that displays information
-                // and control used for audio processing.
+                // Audio processing screens.
                 Scene::AudioProcessing => {
                     audio::render(
                         frame,
@@ -426,8 +401,7 @@ fn run() -> Result<(), io::Error> {
             component::flush_hint(frame);
         })?;
 
-        // Ratatui's diffed buffer has no notion of OSC-8, so the footer's real, clickable
-        // hyperlink is stamped on directly over the already-drawn text right here.
+        // Ratatui can't draw OSC-8, so the footer's clickable link is stamped over the drawn text here.
         if let Some(rect) = footer_rect {
             let overlay: String = component::social_footer_overlay(rect.width, rect.height);
             let backend = terminal.backend_mut();
@@ -436,7 +410,7 @@ fn run() -> Result<(), io::Error> {
             std::io::Write::flush(backend)?;
         }
 
-        // The purpose of this block is to catch key strokes that trigger events and change code state.
+        // Key handling: catches key presses and changes state.
         if event::poll(Duration::from_millis(10))? {
             let ev = event::read()?;
             if let Event::Resize(w, h) = ev {
@@ -446,13 +420,11 @@ fn run() -> Result<(), io::Error> {
                 if k.kind == event::KeyEventKind::Press {
                     let before = where_am_i(current_scene, video_state, audio_state, image_state);
                     match (current_scene, k.code) {
-                        // ENTER on a run button whose paths are empty used to do nothing at all;
-                        // say why instead. Only set when run is focused and not being edited.
+                        // ENTER on run with empty paths says why instead of doing nothing.
                         (_, KeyCode::Enter) if component::run_blocked() => component::flash_blocked(),
 
                         //                      <-- FIELD TEXT-EDIT KEY EVENTS -->
-                        // While a text field is being edited, every key (including 'q') must be
-                        // forwarded to the textarea instead of being caught by a global shortcut.
+                        // While a text field is edited, every key (even 'q') goes to the textarea, not a global shortcut.
                         (Scene::VideoProcessing, _)
                             if video_state == VideoProcessingState::Resize && resize_state.menu.editing =>
                         {
@@ -590,9 +562,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- AUDIO FIELD TEXT-EDIT KEY EVENTS -->
-                        // Same contract as the video blocks above: while a textarea is open,
-                        // every key belongs to it, including 'q', or the user would get thrown
-                        // to the exit screen halfway through typing a filename.
+                        // Same: while a textarea is open every key (even 'q') belongs to it.
                         (Scene::AudioProcessing, _)
                             if audio_state == AudioProcessingState::Convert && audio_convert_state.menu.editing =>
                         {
@@ -694,8 +664,7 @@ fn run() -> Result<(), io::Error> {
                             match k.code {
                                 KeyCode::Enter | KeyCode::Esc => {
                                     audio_fade_state.menu.editing = false;
-                                    // The fade-out is measured back from the end of the track, so
-                                    // the length has to be read the moment the path is settled.
+                                    // The fade-out counts back from the track end, so read the length once the path is set.
                                     if audio_fade_state.menu.focus_field() == AudioFadeField::InputPath {
                                         audio_fade_state.sync_duration();
                                     }
@@ -745,8 +714,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- IMAGE FIELD TEXT-EDIT KEY EVENTS -->
-                        // Same contract as the video and audio blocks: while a textarea is open,
-                        // every key belongs to it, including 'q'.
+                        // Same: every key belongs to the open textarea, including 'q'.
                         (Scene::ImageProcessing, _)
                             if image_state == ImageProcessingState::Convert && image_convert_state.menu.editing =>
                         {
@@ -924,9 +892,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- AUDIO CONVERT FIELD NAVIGATION KEY EVENTS -->
-                        // Mirrors the video Convert arms below: A/D walk focus across the row,
-                        // W/S cycle the focused field's value (or step off a path field, which
-                        // has nothing to cycle), ENTER opens a path or runs ffmpeg.
+                        // A/D walk focus, W/S cycle the value (or step off a path field), ENTER opens a path or runs ffmpeg.
                         (Scene::AudioProcessing, KeyCode::Left) | (Scene::AudioProcessing, KeyCode::Char('a'))
                             if audio_state == AudioProcessingState::Convert => audio_convert_state.menu.previous(),
                         (Scene::AudioProcessing, KeyCode::Right) | (Scene::AudioProcessing, KeyCode::Char('d'))
@@ -981,8 +947,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- AUDIO TRIM FIELD NAVIGATION KEY EVENTS -->
-                        // Every non-Run field here is typed rather than cycled, so W/S just
-                        // walk the row the same way A/D do, exactly like video Trim.
+                        // Non-Run fields are typed, so W/S walk the row like A/D (as in video Trim).
                         (Scene::AudioProcessing, KeyCode::Left) | (Scene::AudioProcessing, KeyCode::Char('a'))
                             if audio_state == AudioProcessingState::Trim => audio_trim_state.menu.previous(),
                         (Scene::AudioProcessing, KeyCode::Right) | (Scene::AudioProcessing, KeyCode::Char('d'))
@@ -1080,8 +1045,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- AUDIO PROCESSING SCENE KEY EVENTS -->
-                        // The catch-all arms: these only get reached while no individual audio
-                        // screen is open, i.e. while the user is still picking one off the tabs.
+                        // Catch-all arms, reached only while no audio screen is open (still picking from the tabs).
                         (Scene::AudioProcessing, KeyCode::Left) | (Scene::AudioProcessing, KeyCode::Char('a')) => audio_menu.previous(),
                         (Scene::AudioProcessing, KeyCode::Right) | (Scene::AudioProcessing, KeyCode::Char('d')) => audio_menu.next(),
                         (Scene::AudioProcessing, KeyCode::Up) | (Scene::AudioProcessing, KeyCode::Char('w')) => audio_menu.above(),
@@ -1092,8 +1056,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         (Scene::AudioProcessing, KeyCode::Esc) => {
-                            // First ESC backs out of whichever audio screen is open, a second
-                            // one leaves the scene entirely, same as Video.
+                            // First ESC leaves the open audio screen, a second leaves the scene (same as Video).
                             if audio_state != AudioProcessingState::Default {
                                 audio_state = AudioProcessingState::Default;
                             } else {
@@ -1102,8 +1065,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- CONVERT FIELD NAVIGATION KEY EVENTS -->
-                        // A/D walk focus across the Convert row's fields, W/S cycle the
-                        // focused field's value, ENTER opens a path for editing or runs ffmpeg.
+                        // A/D walk focus, W/S cycle the value, ENTER opens a path or runs ffmpeg.
                         (Scene::VideoProcessing, KeyCode::Left) | (Scene::VideoProcessing, KeyCode::Char('a'))
                             if video_state == VideoProcessingState::Convert => convert_state.menu.previous(),
                         (Scene::VideoProcessing, KeyCode::Right) | (Scene::VideoProcessing, KeyCode::Char('d'))
@@ -1256,9 +1218,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- IMAGE FIELD NAVIGATION KEY EVENTS -->
-                        // Mirrors the audio arms: A/D walk focus across the row, W/S cycle the
-                        // focused field's value (or just walk the row where every field is typed),
-                        // ENTER opens a field for editing or runs ffmpeg.
+                        // Like audio: A/D walk focus, W/S cycle the value (or walk the row if all fields are typed), ENTER edits or runs ffmpeg.
                         (Scene::ImageProcessing, KeyCode::Left) | (Scene::ImageProcessing, KeyCode::Char('a'))
                             if image_state == ImageProcessingState::Convert => image_convert_state.menu.previous(),
                         (Scene::ImageProcessing, KeyCode::Right) | (Scene::ImageProcessing, KeyCode::Char('d'))
@@ -1394,8 +1354,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         //                      <-- IMAGE PROCESSING SCENE KEY EVENTS -->
-                        // The catch-all arms: these only get reached while no individual image
-                        // screen is open, i.e. while the user is still picking one off the tabs.
+                        // Catch-all arms, reached only while no image screen is open.
                         (Scene::ImageProcessing, KeyCode::Left) | (Scene::ImageProcessing, KeyCode::Char('a')) => image_menu.previous(),
                         (Scene::ImageProcessing, KeyCode::Right) | (Scene::ImageProcessing, KeyCode::Char('d')) => image_menu.next(),
                         (Scene::ImageProcessing, KeyCode::Up) | (Scene::ImageProcessing, KeyCode::Char('w')) => image_menu.above(),
@@ -1406,8 +1365,7 @@ fn run() -> Result<(), io::Error> {
                         },
 
                         (Scene::ImageProcessing, KeyCode::Esc) => {
-                            // First ESC backs out of whichever image screen is open, a second
-                            // one leaves the scene entirely, same as Video and Audio.
+                            // First ESC leaves the open image screen, a second leaves the scene (same as Video and Audio).
                             if image_state != ImageProcessingState::Default {
                                 image_state = ImageProcessingState::Default;
                             } else {
@@ -1418,8 +1376,7 @@ fn run() -> Result<(), io::Error> {
                         _ => {}
                     }
 
-                    // One place logs every screen change, whichever key arm caused it. Typed
-                    // text is never logged: only the screen the key moved the user to.
+                    // Logs every screen change from one place; typed text is never logged.
                     let after = where_am_i(current_scene, video_state, audio_state, image_state);
                     if before != after {
                         logging::info(&format!("screen {before} -> {after} (key {:?})", k.code));
