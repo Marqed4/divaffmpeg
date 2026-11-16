@@ -1,3 +1,4 @@
+// Resize screen: scale a video to a new width/height (re-encodes), with aspect lock.
 use std::process::Command;
 
 use ratatui_textarea::TextArea;
@@ -11,7 +12,7 @@ use super::shared::{default_output_path, new_path_field, spawn_ffmpeg_job,
 pub enum VideoResizeField { InputPath, OutputPath, Width, Height, Lock, Run }
 
 impl FieldSet for VideoResizeField {
-    // Order here is the tab order in the UI.
+    // Tab order in the UI.
     const ALL: &'static [VideoResizeField] = &[
         VideoResizeField::InputPath, VideoResizeField::OutputPath, VideoResizeField::Width,
         VideoResizeField::Height, VideoResizeField::Lock, VideoResizeField::Run,
@@ -36,8 +37,7 @@ pub struct VideoResizeState {
     pub width: TextArea<'static>,
     pub height: TextArea<'static>,
     pub menu: ResizeMenuState,
-    /// When true, editing width or height recalculates the other so the source's
-    /// aspect ratio is kept.
+    /// When true, editing one dimension recalculates the other (keeps aspect ratio).
     lock_aspect: bool,
     /// The input's real (width, height), learned from `sync_dimensions`.
     source_dims: Option<(u32, u32)>,
@@ -45,9 +45,7 @@ pub struct VideoResizeState {
     job: Option<FfmpegJob>,
 }
 
-/// Reads the first video stream's size with ffprobe (ships with ffmpeg).
-/// Uses the bundled ffprobe via `ffprobe_binary` rather than PATH, so it works
-/// standalone. Returns None if the file can't be probed (bad path, no video stream).
+/// First video stream's size via the bundled ffprobe (`ffprobe_binary`, not PATH). None if unprobeable.
 fn probe_dimensions(path: &str) -> Option<(u32, u32)> {
     let out = Command::new(super::shared::ffprobe_binary())
         .args([
@@ -150,19 +148,17 @@ impl VideoResizeState {
         }
     }
 
-    /// Scales the input to `width` x `height` with ffmpeg's `scale` filter.
-    /// Unlike trim, this re-encodes the video, so it's slower and uses default codecs.
-    /// Does nothing if the input, width, or height is empty.
+    /// Scales the input with ffmpeg's `scale` filter (re-encodes, default codecs). No-op if input, width or height is empty.
     pub fn start_resize(&mut self, log_path: &str) {
         let input = super::shared::strip_quotes(&self.input_file_path.lines().join(""));
-        // Strip a trailing "px" so "1280px" and "1280" both work; ffmpeg wants bare numbers.
+        // Strip a trailing "px"; ffmpeg wants bare numbers.
         let width = self.width.lines().join("").trim_end_matches("px").trim().to_string();
         let height = self.height.lines().join("").trim_end_matches("px").trim().to_string();
         if input.is_empty() || width.is_empty() || height.is_empty() {
             return;
         }
 
-        // Fall back to "<input name>_resized.<ext>" when no output path is typed.
+        // Default output: "<input name>_resized.<ext>".
         let typed_output = super::shared::strip_quotes(&self.output_file_path.lines().join(""));
         let output = if typed_output.is_empty() {
             default_output_path(&input, "resized")
@@ -170,7 +166,7 @@ impl VideoResizeState {
             typed_output
         };
 
-        // -y overwrites an existing output; -vf scale=W:H does the actual resize.
+        // -y overwrites the output.
         let args: Vec<String> = vec![
             "-y".into(), "-i".into(), input,
             "-vf".into(), format!("scale={width}:{height}"),

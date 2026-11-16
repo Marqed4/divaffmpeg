@@ -1,3 +1,4 @@
+// Extraction screen: pull still frames (or a gif) out of a video.
 use ratatui_textarea::TextArea;
 
 use super::shared::{cycle, format_timestamp, new_path_field, default_output_path, parse_timestamp,
@@ -5,8 +6,7 @@ use super::shared::{cycle, format_timestamp, new_path_field, default_output_path
 };
 
 //                      <-- EXTRACTION-ONLY OPTION TYPES -->
-// Extraction only ever pulls still frames out of a video, so the format list
-// is image formats ffmpeg can mux frames into, not video containers.
+// Formats are image formats, not video containers.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractionFormat { Jpg, Png, Bmp, Tiff, Webp, Gif }
@@ -62,16 +62,11 @@ pub struct VideoExtractionState {
     pub menu: ExtractionMenuState,
     pub fps: ExtractionFps,
     pub format: ExtractionFormat,
-    /// The clip's real length, learned from `sync_duration`. `end_time` is
-    /// clamped to this so a typed/leftover end can never point past the clip.
+    /// Clip length from `sync_duration`; `end_time` is clamped to it.
     duration: Option<f64>,
     job: Option<FfmpegJob>,
 }
 
-// Find video length from 'input_path' so that the user doesn't have to manually recognize the length
-// of the video they provided. Implemented as `sync_duration` below: probes the clip with
-// ffmpeg, sets `end_time` to that length, and `start_extraction` clamps to it so `end_time`
-// can never point past the clip even if the user later types something longer.
 impl VideoExtractionState {
     pub fn new() -> Self {
         Self {
@@ -87,9 +82,7 @@ impl VideoExtractionState {
         }
     }
 
-    /// Probes the input clip's real length and sets `end_time` to it, so the
-    /// field starts at the furthest end point actually reachable in this clip.
-    /// Called once the user finishes typing/confirming the input path.
+    /// Probes the input's length and sets `end_time` to it. Call after the input path is confirmed.
     pub fn sync_duration(&mut self) {
         let input = strip_quotes(&self.input_path.lines().join(""));
         if input.trim().is_empty() {
@@ -128,7 +121,7 @@ impl VideoExtractionState {
         let start = self.start_time.lines().join("");
         let mut end = self.end_time.lines().join("");
 
-        // Never let a typed (or stale) end point past the clip's real length.
+        // Clamp end to the clip length.
         if let Some(duration) = self.duration {
             if !end.trim().is_empty() && parse_timestamp(&end).is_none_or(|secs| secs > duration) {
                 end = format_timestamp(duration);
@@ -142,7 +135,7 @@ impl VideoExtractionState {
             typed_output
         };
 
-        // Swap in the chosen format's extension, replacing whatever the user typed (if any).
+        // Swap in the chosen format's extension.
         let ext = self.format.extension();
         set_extension(&mut output, ext);
 
@@ -153,8 +146,7 @@ impl VideoExtractionState {
             output.insert_str(stem_len, "_%04d");
         }
 
-        // -ss and -to both go before -i so they share the input's timeline. With -to
-        // after -i it counts from the seek point instead, and the range ends early.
+        // -ss and -to before -i share the input timeline; -to after -i counts from the seek point.
         let mut args: Vec<String> = vec!["-y".into()];
         if !start.trim().is_empty() {
             args.push("-ss".into());

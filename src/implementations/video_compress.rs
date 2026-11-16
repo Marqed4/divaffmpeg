@@ -1,3 +1,4 @@
+// Compress screen: re-encode at a lower quality via a CRF slider, same container.
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -27,16 +28,12 @@ impl FieldSet for VideoCompressField {
 
 pub type CompressMenuState = MenuState<VideoCompressField>;
 
-// CRF (Constant Rate Factor) is libx264/libx265's actual quality dial: 0 is
-// near-lossless, 51 is the worst ffmpeg allows. Compress exposes the real
-// range as a slider instead of a handful of preset names, so the user gets
-// real control over the size/quality tradeoff instead of picking a label.
+// CRF: 0 is near-lossless, 51 is the worst ffmpeg allows. Exposed as a real slider.
 pub const CRF_MIN: u8 = 0;
 pub const CRF_MAX: u8 = 51;
 const CRF_STEP: u8 = 1;
 
-/// Plain-language read of a CRF value, shown next to the slider so a number
-/// alone isn't the only thing telling the user what they're picking.
+/// Plain-language label for a CRF value, shown next to the slider.
 pub fn crf_quality_label(value: u8) -> &'static str {
     match value {
         0..=17 => "✨ near-lossless, big files",
@@ -48,8 +45,7 @@ pub fn crf_quality_label(value: u8) -> &'static str {
     }
 }
 
-/// How full the slider bar should look: low CRF (best quality) fills it, high
-/// CRF (most compression) empties it.
+/// Slider fill: low CRF (best quality) fills it, high CRF empties it.
 pub fn crf_ratio(value: u8) -> f64 {
     1.0 - (value.saturating_sub(CRF_MIN) as f64 / (CRF_MAX - CRF_MIN) as f64)
 }
@@ -103,8 +99,7 @@ impl VideoCompressState {
         }
     }
 
-    /// Compress never touches the container or resolution: it only re-encodes at a
-    /// lower quality/bitrate, keeping the input's extension unless the user overrides it.
+    /// Re-encodes at lower quality; keeps the input's extension unless overridden.
     pub fn start_compress(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

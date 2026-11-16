@@ -1,3 +1,4 @@
+// Trim screen: cut a time range from a clip without re-encoding.
 use ratatui_textarea::TextArea;
 
 use super::shared::{default_output_path, format_timestamp, new_path_field, parse_timestamp,
@@ -30,16 +31,11 @@ pub struct VideoTrimState {
     pub start_time: TextArea<'static>,
     pub end_time: TextArea<'static>,
     pub menu: TrimMenuState,
-    /// The clip's real length, learned from `sync_duration`. `end_time` is
-    /// clamped to this so a typed/leftover end can never point past the clip.
+    /// Clip length from `sync_duration`; `end_time` is clamped to it.
     duration: Option<f64>,
     job: Option<FfmpegJob>,
 }
 
-// Find video length from 'input_path' so that the user doesn't have to manually recognize the length
-// of the video they provided. Implemented as `sync_duration` below: probes the clip with
-// ffmpeg, sets `end_time` to that length, and `start_trim` clamps to it so `end_time` can
-// never point past the clip even if the user later types something longer.
 impl VideoTrimState {
     pub fn new() -> Self {
         Self {
@@ -53,9 +49,7 @@ impl VideoTrimState {
         }
     }
 
-    /// Probes the input clip's real length and sets `end_time` to it, so the
-    /// field starts at the furthest end point actually reachable in this clip.
-    /// Called once the user finishes typing/confirming the input path.
+    /// Probes the input's length and sets `end_time` to it. Call after the input path is confirmed.
     pub fn sync_duration(&mut self) {
         let input = super::shared::strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {
@@ -77,7 +71,7 @@ impl VideoTrimState {
         }
     }
 
-    /// Trim only ever cuts a time range: stream-copied, no re-encode, no format/quality change.
+    /// Cuts a time range with stream copy (no re-encode).
     pub fn start_trim(&mut self, log_path: &str) {
         let input = super::shared::strip_quotes(&self.input_file_path.lines().join(""));
         let start = self.start_time.lines().join("");
@@ -86,7 +80,7 @@ impl VideoTrimState {
             return;
         }
 
-        // Never let a typed (or stale) end point past the clip's real length.
+        // Clamp end to the clip length.
         if let Some(duration) = self.duration {
             if parse_timestamp(&end).is_none_or(|secs| secs > duration) {
                 end = format_timestamp(duration);
@@ -100,7 +94,7 @@ impl VideoTrimState {
             typed_output
         };
 
-        // -ss/-to before -i: fast seek on the input side, -c copy skips re-encoding entirely.
+        // -ss/-to before -i: fast input-side seek; -c copy skips re-encoding.
         let args: Vec<String> = vec![
             "-y".into(), "-ss".into(), start, "-to".into(), end,
             "-i".into(), input, "-c".into(), "copy".into(), output,

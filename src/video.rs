@@ -1,3 +1,5 @@
+// Video scene: selectables, path tab-complete, shared render helpers and layout.
+
 use std::{rc::Rc};
 
 use ansi_to_tui::IntoText as _;
@@ -173,10 +175,7 @@ pub fn complete_textarea(text_area: &mut TextArea<'static>) {
 }
 
 //                      <-- SHARED RENDER HELPERS -->
-// These started out private to this file, back when Video was the only scene with
-// fields to draw. Audio draws the exact same furniture (bordered field, value box,
-// slider, intro/status pair, progress gauge), so they're `pub(crate)` now and
-// `audio.rs` imports them rather than keeping a second copy that would drift.
+// pub(crate) so audio.rs reuses them instead of keeping a copy that would drift.
 pub(crate) fn field_block<F: FieldSet>(field: F, focused: F, editing: bool) -> Block<'static> {
     let focused_here = focused == field;
     let style = if focused_here && editing {
@@ -194,16 +193,11 @@ pub(crate) fn field_block<F: FieldSet>(field: F, focused: F, editing: bool) -> B
         .title(field.label())
 }
 
-/// Widest tab row ("Convert Guide | Compress Guide | ...") plus a little slack.
-/// Above this width the art can climb past the tab rows without colliding.
-/// (Six equal-width columns: 82 label cols + 12 tab padding + 15 dividers = 109.)
+/// Widest tab row plus slack. Above this width the art can climb past the tab rows.
 const TABS_RESERVED_COLS: u16 = 119; // 110 of tabs + the 9-col "Tools" label
 
-/// The art is taller than `inner[6]`, so it loses its head when it only gets
-/// that slot. Hand it the blank rows above too: always the explanation/UI band
-/// (`inner[5]`), and on wide terminals the gap + tab rows as well, since the
-/// tabs never reach that far right. The rect the art actually draws into stays
-/// art-width and right-aligned, so nothing on the left is overwritten.
+/// The art is taller than `inner[6]`, so it also gets the blank rows above:
+/// `inner[5]`, plus the gap and tab rows on wide terminals. Stays right-aligned.
 pub(crate) fn art_area(inner: &[Rect]) -> Rect {
     let top: Rect = if inner[6].width >= TABS_RESERVED_COLS + 34 { inner[2] } else { inner[5] };
     let bottom: Rect = inner[6];
@@ -227,7 +221,7 @@ pub(crate) fn render_path_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field
     let inner = block.inner(area);
     frame.render_widget(block, area);
     if text.is_empty() && !typing_here {
-        // An empty box reads as broken; say what it wants and how to fill it.
+        // Hint text so an empty box doesn't look broken.
         frame.render_widget(
             Paragraph::new("press ENTER to type").style(Style::default().fg(Color::Rgb(110, 110, 110)).add_modifier(Modifier::ITALIC)),
             inner,
@@ -238,7 +232,7 @@ pub(crate) fn render_path_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field
 }
 
 pub(crate) fn render_value_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, field: F, focused: F, editing: bool, value: &str, area: Rect) {
-    // The run button is drawn by this same helper as the option boxes; its label gives it away.
+    // The run button shares this helper; detected by its label.
     let is_button = field.label().to_string().contains('▶');
     let blocked = is_button && component::paths_empty();
     if focused == field {
@@ -282,9 +276,7 @@ pub(crate) fn render_slider_field<F: FieldSet + Copy>(frame: &mut Frame<'_>, fie
 }
 
 pub(crate) fn render_intro_and_status(_frame: &mut Frame<'_>, rows: &[Rect], job: Option<&FfmpegJob>, verb: &str, idle_msg: &str) {
-    // rows[0] becomes the context-sensitive key hint and rows[1] the status line; both
-    // are drawn by `component::flush_hint` once the fields have reported what is focused
-    // and what the output path is.
+    // rows[0] is the key hint, rows[1] the status line; both drawn by `component::flush_hint`.
     let status_text: String = match job {
         Some(job) => job.status_text(verb),
         None => idle_msg.to_string(),
@@ -359,8 +351,7 @@ pub fn render(
     );
 
     //                      <-- TAB TITLES -->
-    // Each column is as wide as the wider of its two labels, with both labels
-    // centered in it, so the dividers of the two tab rows line up.
+    // Column width = wider of its two labels, so the dividers of both rows line up.
     let col_widths: Vec<usize> = VideoProcessingState::EXPLANATIONS
         .iter()
         .enumerate()
@@ -395,8 +386,7 @@ pub fn render(
         .divider(" | ");
 
     //                      <-- DIRECTIONS -->
-    // Explanations run down the LEFT side of inner[6], sharing rows with the
-    // art on the right, art's own rect/rendering stays untouched.
+    // Explanations fill the left of inner[6]; the art keeps the right.
     match state {
         VideoProcessingState::Default => component::render_tab_description(frame, inner[5], component::TabSet::Video, menu.selected_row, menu.selected_column),
         VideoProcessingState::Convert => {
@@ -517,8 +507,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ compress and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // The compression slider is a raw CRF number, so this legend is what
-            // actually tells the user what tradeoff their current pick means.
+            // The slider is a raw CRF number; this legend explains the tradeoff.
             let legend_text = format!(
                 "quality scale \u{2022} 0-17 near-lossless \u{2022} 18-22 excellent \u{2022} 23-27 great balance \u{2022} 28-32 good/smaller \u{2022} 33-39 visible loss \u{2022} 40-51 heavy loss   [now: {}]",
                 crf_quality_label(compress_state.crf),

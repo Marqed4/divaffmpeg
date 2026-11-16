@@ -1,3 +1,4 @@
+// Merge screen: join two clips back-to-back with ffmpeg's concat demuxer.
 use ratatui_textarea::TextArea;
 use chrono::Utc;
 
@@ -53,8 +54,7 @@ impl VideoMergeState {
         }
     }
 
-    /// Merge only ever concatenates two clips back-to-back via ffmpeg's concat demuxer;
-    /// it doesn't re-encode, trim, or change format/quality.
+    /// Concatenates two clips without re-encoding.
     pub fn start_merge(&mut self, log_path: &str) {
         let input_a = strip_quotes(&self.input_a_path.lines().join(""));
         let input_b = strip_quotes(&self.input_b_path.lines().join(""));
@@ -63,8 +63,7 @@ impl VideoMergeState {
             return;
         }
 
-        // The concat demuxer wants a list file with `file '<path>'` lines; single quotes
-        // inside a path have to be escaped as '\'' or ffmpeg mis-parses the line.
+        // Concat list lines are `file '<path>'`; single quotes in a path must be escaped.
         let escape = |p: &str| p.replace('\'', "'\\''");
         let list_contents = format!("file '{}'\nfile '{}'\n", escape(&input_a), escape(&input_b));
         let list_path = std::env::temp_dir().join(format!("diva_ffmpeg_merge_{}.txt", Utc::now().timestamp_millis()));
@@ -78,7 +77,7 @@ impl VideoMergeState {
             "-c".into(), "copy".into(), output,
         ];
 
-        // The list file is only needed while ffmpeg runs, so the job removes it after.
+        // The list file is removed after the job.
         self.job = Some(spawn_ffmpeg_job_cleanup(args, log_path, "merge", vec![list_path]));
     }
 }

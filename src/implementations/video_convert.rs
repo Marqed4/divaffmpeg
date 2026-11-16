@@ -1,3 +1,4 @@
+// Convert screen: change container/format and quality (the only screen that does).
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -6,8 +7,6 @@ use super::shared::{
 };
 
 //                      <-- CONVERT-ONLY OPTION TYPES -->
-// Convert is the only screen that changes container (format) or resolution;
-// Compress/Trim/Merge never touch either of these.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConvertFormat { Mp4, Mkv, WebM, Mov, Avi, Ts, Mpd, Mxf, Flv, Gp3, Mpeg, Wmv, Gif }
@@ -41,9 +40,7 @@ impl ConvertFormat {
 }
 
 impl ConvertCodec {
-    /// Codecs a container can actually mux. WebM only takes VP8/VP9/AV1;
-    /// the .gif muxer only takes the `gif` codec. h264/h265 fail there with
-    /// "Could not write header (incorrect codec parameters ?): Invalid argument".
+    /// Codecs a container can mux: WebM takes only VP8/VP9/AV1, .gif only `gif`.
     fn allowed_for(format: ConvertFormat) -> &'static [ConvertCodec] {
         match format {
             ConvertFormat::WebM => &[ConvertCodec::Vp9],
@@ -152,8 +149,7 @@ impl VideoConvertState {
         match self.menu.focus_field() {
             VideoConvertField::Format => {
                 self.format = cycle(&ConvertFormat::ALL, self.format, forward);
-                // Drop to a codec the new container can actually mux (e.g. leaving
-                // .webm/.gif) so the picker never lands on a combo ffmpeg will reject.
+                // Fall back to a codec the new container can mux.
                 let allowed = ConvertCodec::allowed_for(self.format);
                 if !allowed.contains(&self.codec) {
                     self.codec = allowed[0];
@@ -180,7 +176,6 @@ impl VideoConvertState {
         }
     }
 
-    /// Convert only ever changes container/quality, never trims or joins footage.
     pub fn start_convert(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         let mut output = strip_quotes(&self.output_file_path.lines().join(""));
@@ -188,7 +183,7 @@ impl VideoConvertState {
             return;
         }
 
-        // Swap in the chosen format's extension, replacing whatever the user typed (if any).
+        // Swap in the chosen format's extension.
         set_extension(&mut output, self.format.extension());
 
         let mut args: Vec<String> = vec!["-y".into(), "-i".into(), input];
@@ -203,7 +198,7 @@ impl VideoConvertState {
         }
         args.push("-c:v".into());
         args.push(self.codec.ffmpeg_flag().into());
-        // The `gif` codec doesn't take -crf; ffmpeg rejects the flag outright.
+        // The `gif` codec rejects -crf.
         if self.codec != ConvertCodec::Gif {
             if let Some(crf) = self.crf.value() {
                 args.push("-crf".into());
