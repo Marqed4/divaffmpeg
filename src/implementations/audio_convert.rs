@@ -1,3 +1,5 @@
+// Audio convert screen, plus the option types and helpers shared by all audio screens.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -6,10 +8,7 @@ use super::shared::{
 };
 
 //                      <-- AUDIO-WIDE OPTION TYPES -->
-// These live here (not in `shared.rs`) because nothing on the video side can use
-// them: every audio screen that needs a container, a bitrate, a sample rate, or a
-// channel layout pulls them back out of this file. Convert is simply the screen
-// that uses all four, so it owns them.
+// Shared here because every audio screen uses them; Convert uses all four.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioFormat { Mp3, M4a, Opus, Ogg, Flac, Wav }
@@ -34,9 +33,7 @@ impl AudioFormat {
         }
     }
 
-    /// Each audio container here only has one encoder worth reaching for, so the
-    /// codec picker that Convert-the-video-screen needs has no twin over here:
-    /// picking the format picks the codec.
+    /// One encoder per container, so picking the format picks the codec.
     pub fn ffmpeg_codec(&self) -> &'static str {
         match self {
             Self::Mp3 => "libmp3lame", Self::M4a => "aac", Self::Opus => "libopus",
@@ -44,9 +41,7 @@ impl AudioFormat {
         }
     }
 
-    /// FLAC and WAV store every sample as-is, so there is no bitrate to aim at.
-    /// Passing `-b:a` to them is at best ignored and at worst an error, which is
-    /// why every screen checks this before pushing the flag.
+    /// Lossless containers have no bitrate; `-b:a` must not be passed for them.
     pub fn is_lossless(&self) -> bool {
         matches!(self, Self::Flac | Self::Wav)
     }
@@ -68,8 +63,7 @@ impl AudioBitrate {
         }
     }
 
-    /// `None` means "don't pass -b:a at all", which leaves the encoder on its own
-    /// default instead of pinning it to a number the user never actually picked.
+    /// `None` means no `-b:a`, leaving the encoder on its default.
     pub fn value(&self) -> Option<&'static str> {
         match self {
             Self::Auto => None, Self::K320 => Some("320k"), Self::K256 => Some("256k"),
@@ -124,10 +118,7 @@ impl AudioChannels {
     }
 }
 
-/// Pushes the encode flags every audio screen ends up needing in the same order,
-/// so a screen that only cares about one of them (Speed, Fade, Volume) still lands
-/// on exactly the same arg shape Convert produces. Bitrate is skipped on lossless
-/// containers, see `AudioFormat::is_lossless`.
+/// Pushes the shared audio encode flags in a fixed order. Bitrate is skipped for lossless.
 pub fn push_encode_args(
     args: &mut Vec<String>,
     format: AudioFormat,
@@ -154,9 +145,7 @@ pub fn push_encode_args(
     }
 }
 
-/// Swaps whatever extension the user typed for the chosen format's own, the same
-/// way the video Convert screen does, so the container and the filename can never
-/// disagree about what the file actually is.
+/// Replaces the typed extension with the format's own.
 pub fn force_extension(output: &mut String, format: AudioFormat) {
     set_extension(output, format.extension());
 }
@@ -221,9 +210,7 @@ impl AudioConvertState {
         }
     }
 
-    /// True while the bitrate picker is pointed at a container that ignores it, so
-    /// the screen can grey the field out instead of letting the user cycle a number
-    /// that will never reach ffmpeg.
+    /// True when the picked container ignores bitrate, so the field is greyed out.
     pub fn bitrate_ignored(&self) -> bool {
         self.format.is_lossless()
     }
@@ -238,9 +225,7 @@ impl AudioConvertState {
         }
     }
 
-    /// Audio convert only ever re-encodes the sound: `-vn` drops any video stream
-    /// the input happened to carry, so feeding it an .mp4 yields a clean audio file
-    /// rather than a container with a silent, orphaned video track still inside.
+    /// `-vn` drops any video stream so an .mp4 input gives a clean audio file.
     pub fn start_convert(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         let mut output = strip_quotes(&self.output_file_path.lines().join(""));

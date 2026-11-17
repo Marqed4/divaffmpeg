@@ -1,3 +1,5 @@
+// Audio volume screen: flat gain in dB via the `volume` filter.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -28,16 +30,12 @@ impl FieldSet for AudioVolumeField {
 
 pub type AudioVolumeMenuState = MenuState<AudioVolumeField>;
 
-// Gain is in whole decibels and signed, so it needs an i16 rather than the u8 the
-// CRF slider gets away with. 0 is untouched, +6 is roughly twice as loud, -6 is
-// roughly half. Past about +12 most already-mastered tracks start clipping, which
-// is why the label starts warning well before the top of the range.
+// Gain in signed whole dB (hence i16). 0 is untouched; past about +12 tracks tend to clip.
 pub const GAIN_MIN: i16 = -30;
 pub const GAIN_MAX: i16 = 30;
 const GAIN_STEP: i16 = 1;
 
-/// Plain-language read of a gain value, shown next to the slider so the decibel
-/// number isn't the only thing telling the user what they're picking.
+/// Plain-language label for a gain value.
 pub fn gain_label(db: i16) -> &'static str {
     match db {
         i16::MIN..=-21 => "🔇 nearly silent",
@@ -50,8 +48,7 @@ pub fn gain_label(db: i16) -> &'static str {
     }
 }
 
-/// How full the slider bar should look: the bottom of the range empties it, the
-/// top fills it, and 0 dB lands halfway across.
+/// Slider fill: bottom of the range is empty, top is full, 0 dB is halfway.
 pub fn gain_ratio(db: i16) -> f64 {
     ((db - GAIN_MIN) as f64) / ((GAIN_MAX - GAIN_MIN) as f64)
 }
@@ -95,8 +92,7 @@ impl AudioVolumeState {
         }
     }
 
-    /// The gain as the slider label prints it, signed so "+3 dB" reads differently
-    /// from "-3 dB" at a glance.
+    /// Gain as shown on the slider, signed ("+3 dB").
     pub fn gain_text(&self) -> String {
         format!("{:+} dB", self.gain)
     }
@@ -115,9 +111,7 @@ impl AudioVolumeState {
         }
     }
 
-    /// Scales every sample by a fixed number of decibels. This is a flat offset,
-    /// not loudness matching: a track that already swings between whispers and
-    /// shouting still swings just as far afterwards, only higher or lower overall.
+    /// Scales every sample by a fixed dB offset. Not loudness matching.
     pub fn start_volume(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

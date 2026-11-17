@@ -1,3 +1,5 @@
+// Audio speed screen: change tempo via `atempo`, keeping pitch.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -28,16 +30,12 @@ impl FieldSet for AudioSpeedField {
 
 pub type AudioSpeedMenuState = MenuState<AudioSpeedField>;
 
-// Speed is stored in hundredths rather than as an f64 so the slider can step
-// through it exactly: 100 is "untouched", 50 is half speed (twice as long), 400
-// is four times as fast. Floating point steps would drift off the round numbers
-// the label prints after enough keypresses.
+// Speed in hundredths (100 = untouched) so slider steps stay exact, no float drift.
 pub const SPEED_MIN: u16 = 25;
 pub const SPEED_MAX: u16 = 400;
 const SPEED_STEP: u16 = 5;
 
-/// Plain-language read of a speed value, shown next to the slider so the raw
-/// multiplier isn't the only thing telling the user what they're picking.
+/// Plain-language label for a speed value.
 pub fn speed_label(hundredths: u16) -> &'static str {
     match hundredths {
         0..=49 => "🐌 way slower, much longer",
@@ -48,29 +46,18 @@ pub fn speed_label(hundredths: u16) -> &'static str {
     }
 }
 
-/// How full the slider bar should look. The range is lopsided (25 below 100, 300
-/// above it), so this measures position across the whole span instead of pretending
-/// 100 sits in the middle.
+/// Slider fill. The range is lopsided around 100, so position is measured over the whole span.
 pub fn speed_ratio(hundredths: u16) -> f64 {
     (hundredths.saturating_sub(SPEED_MIN) as f64) / ((SPEED_MAX - SPEED_MIN) as f64)
 }
 
-/// Builds the `atempo` filter string for a speed factor.
-///
-/// A single `atempo` only accepts a factor between 0.5 and 2.0, so anything
-/// outside that gets chained: 4x becomes `atempo=2.0,atempo=2.0`, 0.25x becomes
-/// `atempo=0.5,atempo=0.5`. Each stage multiplies into the last, which is why the
-/// loop divides the remaining factor down as it goes. Without this, picking 4x
-/// hands ffmpeg "Value 4.000000 for parameter 'tempo' out of range" and nothing runs.
-///
-/// Unlike the naive approach of resampling, `atempo` keeps the pitch where it was,
-/// so a slowed track sounds slower rather than deeper.
+/// Builds the `atempo` filter. One stage only accepts 0.5 to 2.0, so other factors are
+/// chained (4x is `atempo=2.0,atempo=2.0`). Unlike resampling, `atempo` keeps pitch.
 pub fn atempo_chain(hundredths: u16) -> String {
     let mut remaining = hundredths as f64 / 100.0;
     let mut stages: Vec<String> = Vec::new();
 
-    // Each pass takes the biggest bite a single atempo can handle (2.0 going up,
-    // 0.5 going down), then carries whatever is left into the next stage.
+    // Take the biggest step one atempo allows, carry the rest to the next stage.
     while remaining > 2.0 {
         stages.push("atempo=2.0".to_string());
         remaining /= 2.0;
@@ -123,7 +110,7 @@ impl AudioSpeedState {
         }
     }
 
-    /// The multiplier as the slider label prints it, e.g. "1.25x".
+    /// Multiplier as shown on the slider, e.g. "1.25x".
     pub fn speed_text(&self) -> String {
         format!("{:.2}x", self.speed as f64 / 100.0)
     }
@@ -142,8 +129,7 @@ impl AudioSpeedState {
         }
     }
 
-    /// Changing the tempo means touching every sample, so this always re-encodes,
-    /// there is no stream-copy shortcut the way Trim has one.
+    /// Always re-encodes; there is no stream-copy shortcut like Trim has.
     pub fn start_respeed(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

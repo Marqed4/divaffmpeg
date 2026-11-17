@@ -1,3 +1,5 @@
+// Audio trim screen: cut a time range with stream copy, no re-encode.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{default_output_path, format_timestamp, new_path_field, parse_timestamp,
@@ -31,16 +33,13 @@ pub struct AudioTrimState {
     pub start_time: TextArea<'static>,
     pub end_time: TextArea<'static>,
     pub menu: AudioTrimMenuState,
-    /// The track's real length, learned from `sync_duration`. `end_time` is
-    /// clamped to this so a typed/leftover end can never point past the track.
+    /// Track length from `sync_duration`; `end_time` is clamped to it.
     duration: Option<f64>,
     job: Option<FfmpegJob>,
 }
 
-// Same deal as the video Trim screen: the length is read off the file itself so the
-// user never has to go look it up, and `start_trim` clamps to it afterwards. Audio
-// keyframes sit far closer together than video ones, so a stream copy here lands much
-// nearer the requested timestamps than the same copy would on a video track.
+// Length is read off the file, and `start_trim` clamps to it. Audio keyframes are dense,
+// so stream copy lands close to the requested times.
 impl AudioTrimState {
     pub fn new() -> Self {
         Self {
@@ -54,9 +53,7 @@ impl AudioTrimState {
         }
     }
 
-    /// Probes the input track's real length and sets `end_time` to it, so the
-    /// field starts at the furthest end point actually reachable in this file.
-    /// Called once the user finishes typing/confirming the input path.
+    /// Probes the track length and sets `end_time` to it.
     pub fn sync_duration(&mut self) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {
@@ -78,7 +75,7 @@ impl AudioTrimState {
         }
     }
 
-    /// Trim only ever cuts a time range: stream-copied, no re-encode, no format change.
+    /// Cuts a time range only: stream copy, no re-encode.
     pub fn start_trim(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         let start = self.start_time.lines().join("");
@@ -87,7 +84,7 @@ impl AudioTrimState {
             return;
         }
 
-        // Never let a typed (or stale) end point past the track's real length.
+        // Keep end within the track length.
         if let Some(duration) = self.duration {
             if parse_timestamp(&end).is_none_or(|secs| secs > duration) {
                 end = format_timestamp(duration);
@@ -101,9 +98,8 @@ impl AudioTrimState {
             typed_output
         };
 
-        // -ss/-to before -i: fast seek on the input side, -c copy skips re-encoding
-        // entirely, and -vn drops cover art so an .mp3 with embedded artwork doesn't
-        // make ffmpeg try (and fail) to copy a one-frame video stream alongside it.
+        // -ss/-to before -i seeks fast; -c copy skips re-encode; -vn drops cover art that
+        // ffmpeg can't copy.
         let args: Vec<String> = vec![
             "-y".into(), "-ss".into(), start, "-to".into(), end,
             "-i".into(), input, "-vn".into(), "-c:a".into(), "copy".into(), output,

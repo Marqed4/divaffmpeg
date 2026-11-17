@@ -1,3 +1,5 @@
+// Extract audio screen: lift the audio track off a video, copy or re-encode.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -7,9 +9,7 @@ use super::shared::{
 use super::audio_convert::{force_extension, push_encode_args, AudioBitrate, AudioFormat};
 
 //                      <-- EXTRACT-ONLY OPTION TYPES -->
-// Extraction is the one audio screen that can get away without encoding at all:
-// if the video's existing audio track is already in a shape the chosen container
-// accepts, lifting it out byte for byte is both instant and lossless.
+// Copy mode lifts the existing track as-is (instant, lossless) if the container accepts it.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractMode { Copy, Encode }
@@ -79,9 +79,7 @@ impl AudioExtractState {
         }
     }
 
-    /// In copy mode nothing is being encoded, so neither the bitrate nor the
-    /// format's codec has any say in the result. The screen uses this to dim both
-    /// fields rather than pretend they still matter.
+    /// Copy mode ignores bitrate and codec, so the screen dims both fields.
     pub fn encode_options_ignored(&self) -> bool {
         self.mode == ExtractMode::Copy
     }
@@ -96,11 +94,8 @@ impl AudioExtractState {
         }
     }
 
-    /// Pulls the audio stream out of a video. `-vn` drops the picture either way,
-    /// then copy mode adds `-c:a copy` (instant, lossless, but only works when the
-    /// container accepts the track's existing codec) while re-encode mode runs it
-    /// through the picked format instead. A copy into the wrong container fails
-    /// loudly in the log rather than silently producing a file nothing will play.
+    /// `-vn` drops the picture. Copy adds `-c:a copy` (fails in the log if the container
+    /// rejects the codec); re-encode uses the picked format.
     pub fn start_extraction(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {
@@ -119,11 +114,8 @@ impl AudioExtractState {
 
         match self.mode {
             ExtractMode::Copy => {
-                // A typed extension is left alone, since copy never looks at the
-                // format picker and renaming the file after it would be a lie. A
-                // blank one, though, inherits the video's extension from
-                // `default_output_path` (".mp4"), so the picker's extension is
-                // stamped on instead to keep an audio-only file from posing as video.
+                // Typed extension is kept (copy ignores the format picker). A blank one inherits
+                // the video's extension, so the picker's is forced to avoid an audio file named .mp4.
                 if blank_output {
                     force_extension(&mut output, self.format);
                 }

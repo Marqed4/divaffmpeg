@@ -1,3 +1,5 @@
+// Audio fade screen: fade in and/or out via `afade`.
+
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -28,9 +30,7 @@ impl FieldSet for AudioFadeField {
 
 pub type AudioFadeMenuState = MenuState<AudioFadeField>;
 
-/// Reads a fade length typed as plain seconds ("3", "2.5"). Anything that isn't a
-/// non-negative number is treated as no fade at all, so a half-typed field can
-/// never turn into a filter argument ffmpeg will choke on.
+/// Parses fade seconds; anything not a non-negative number means no fade.
 fn parse_seconds(text: &str) -> f64 {
     text.trim().parse::<f64>().ok().filter(|v| *v >= 0.0).unwrap_or(0.0)
 }
@@ -43,9 +43,7 @@ pub struct AudioFadeState {
     pub fade_out: TextArea<'static>,
     pub menu: AudioFadeMenuState,
     pub format: AudioFormat,
-    /// The track's real length, learned from `sync_duration`. A fade-out has to
-    /// know where the end is before it can start climbing down towards it, so
-    /// without this the fade-out field simply can't be honoured.
+    /// Track length from `sync_duration`; the fade-out start is measured back from it.
     duration: Option<f64>,
     job: Option<FfmpegJob>,
 }
@@ -64,8 +62,7 @@ impl AudioFadeState {
         }
     }
 
-    /// Probes the input track's length, which is what the fade-out start time is
-    /// measured back from. Called once the user finishes typing/confirming the path.
+    /// Probes the track length, needed for the fade-out start time.
     pub fn sync_duration(&mut self) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {
@@ -84,9 +81,7 @@ impl AudioFadeState {
         }
     }
 
-    /// Whether a fade-out can actually be applied yet. Shown on the screen so a
-    /// user who typed a fade-out before the length was known isn't left wondering
-    /// why only the fade-in landed.
+    /// Whether the fade-out can be applied yet (needs the track length).
     pub fn duration_known(&self) -> bool {
         self.duration.is_some()
     }
@@ -101,14 +96,8 @@ impl AudioFadeState {
         }
     }
 
-    /// Applies `afade` at one or both ends of the track.
-    ///
-    /// The fade-in is easy: it starts at zero and lasts however many seconds were
-    /// typed. The fade-out is the fiddly one, because `afade=t=out` needs a start
-    /// time (`st=`) rather than "however long is left", so the length has to be
-    /// known and the start worked back from it. Both fades are clamped so they
-    /// can't overrun the track or each other, which would otherwise hand ffmpeg a
-    /// negative start time.
+    /// Applies `afade` at either end. `afade=t=out` needs a start time (`st=`), so it is
+    /// worked back from the length; both fades are clamped to avoid a negative start.
     pub fn start_fade(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {
@@ -124,8 +113,7 @@ impl AudioFadeState {
         }
         if fade_out > 0.0 {
             if let Some(duration) = self.duration {
-                // Keep the two fades from overlapping: the fade-out can only have
-                // whatever the fade-in didn't already take.
+                // Fade-out only gets what the fade-in left.
                 let room = (duration - fade_in).max(0.0);
                 let length = fade_out.min(room);
                 if length > 0.0 {
@@ -135,9 +123,7 @@ impl AudioFadeState {
             }
         }
 
-        // Nothing to apply means nothing to run: without this an empty -filter:a
-        // would be handed to ffmpeg, and the user would get a pointless re-encode
-        // of an unchanged file.
+        // Nothing to apply: skip, rather than re-encode an unchanged file.
         if filters.is_empty() {
             return;
         }

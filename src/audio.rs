@@ -1,3 +1,4 @@
+// Audio scene: menus, screens and rendering for the audio tools.
 use std::{rc::Rc};
 
 use ansi_to_tui::IntoText as _;
@@ -9,8 +10,7 @@ use crate::explanations;
 use crate::background;
 use crate::component;
 use crate::styles;
-// Audio draws the same furniture Video does, so the helpers live over there and
-// get borrowed here rather than being copied into a second, drifting set.
+// Reuses video.rs's shared screen helpers instead of duplicating them.
 use crate::video::{art_area, render_intro_and_status, render_path_field,
     render_progress_gauge, render_slider_field, render_value_field};
 use crate::implementations::{
@@ -80,9 +80,7 @@ impl AudioProcessingState {
     }
 }
 
-// Deliberately a twin of video.rs's `DirectionsMenuState` rather than a shared
-// one: that struct returns a `VideoProcessingState`, and making it generic over
-// the scene's enum would cost more machinery than the twenty lines it saves.
+// Twin of video.rs's `DirectionsMenuState`, which returns a `VideoProcessingState`.
 #[derive(Debug)]
 pub struct AudioDirectionsMenuState {
     selected_row: usize,
@@ -119,9 +117,7 @@ impl AudioDirectionsMenuState {
     }
 }
 
-/// What a value field should show when the current container makes it moot, e.g.
-/// a bitrate picker pointed at FLAC. Showing the stale number instead would imply
-/// it still reaches ffmpeg, which it doesn't.
+/// Value to show when the container makes a field moot (e.g. bitrate for FLAC).
 const IGNORED_VALUE: &str = "n/a";
 
 pub fn render(
@@ -181,8 +177,7 @@ pub fn render(
     );
 
     //                      <-- TAB TITLES -->
-    // Each column is as wide as the wider of its two labels, with both labels
-    // centered in it, so the dividers of the two tab rows line up.
+    // Both tab rows share column widths so their dividers line up.
     let col_widths: Vec<usize> = AudioProcessingState::EXPLANATIONS
         .iter()
         .enumerate()
@@ -217,8 +212,7 @@ pub fn render(
         .divider(" | ");
 
     //                      <-- DIRECTIONS -->
-    // Explanations run down the LEFT side of inner[6], sharing rows with the
-    // art on the right, art's own rect/rendering stays untouched.
+    // Explanations on the left of inner[6], art on the right.
     match state {
         AudioProcessingState::Default => component::render_tab_description(frame, inner[5], component::TabSet::Audio, menu.selected_row, menu.selected_column),
         AudioProcessingState::Convert => {
@@ -246,9 +240,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ convert and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // FLAC and WAV keep every sample, so the bitrate picker has nothing to
-            // aim at. Saying so here is what keeps a greyed-out "n/a" from reading
-            // like a bug the user caused.
+            // FLAC/WAV are lossless, so explain why bitrate reads n/a.
             let note_text = if convert_state.bitrate_ignored() {
                 format!("{} stores every sample as-is, so bitrate doesn't apply. Sample rate and channels still do.", convert_state.format.label())
             } else {
@@ -354,9 +346,7 @@ pub fn render(
                 "Point at a video, then focus ▶ extract and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // Copy mode runs no encoder at all, so format and bitrate stop meaning
-            // anything. Spelling that out beats leaving the user to wonder why
-            // cycling them changes nothing about the result.
+            // Copy mode runs no encoder, so format/bitrate do nothing.
             let note_text = if extract_state.encode_options_ignored() {
                 "Copy lifts the existing track out untouched, so format and bitrate don't apply. Switch to re-encode to use them."
             } else {
@@ -531,8 +521,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ respeed and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // Same idea as the compress screen's CRF legend: the slider shows a bare
-            // multiplier, and this is what tells the user what that multiplier does.
+            // Legend for the bare speed multiplier.
             let legend_text = format!(
                 "speed scale \u{2022} 0.25x quarter speed \u{2022} 0.50x half \u{2022} 1.00x untouched \u{2022} 2.00x double \u{2022} 4.00x quadruple \u{2022} pitch stays put throughout   [now: {}]",
                 speed_label(speed_state.speed),
@@ -628,9 +617,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ fade and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // A fade-out is measured back from the end, so until the length has been
-            // probed it silently can't be applied. This is the warning that keeps
-            // that from looking like the fade-out field is simply broken.
+            // Fade-out counts back from the end, so it can't apply until the length is probed.
             let note_text = if fade_state.duration_known() {
                 "Lengths are plain seconds: \"3\" is a three second fade, \"0\" skips that end entirely."
             } else {
@@ -798,8 +785,7 @@ pub fn render(
     let (tools_area, guides_area) = component::render_tab_row_labels(frame, inner[3], inner[4]);
     frame.render_widget(selectable_tabs, tools_area);
     frame.render_widget(explanation_tabs, guides_area);
-    // EMO_POP instead of the Video scene's mascot, so a glance at the art is
-    // enough to tell which half of the app you're standing in.
+    // EMO_POP mascot marks the audio scene.
     background::render_emo_pop_bottom_right(frame, art_area(&inner));
     frame.render_widget(component::social_footer_hyperlinks(inner[7].width, inner[7].height), inner[7]);
 }
