@@ -1,3 +1,4 @@
+// Image scene: menus, screens and rendering for the image tools.
 use std::{rc::Rc};
 
 use ansi_to_tui::IntoText as _;
@@ -9,8 +10,7 @@ use crate::explanations;
 use crate::background;
 use crate::component;
 use crate::styles;
-// Image draws the same furniture Video and Audio do, so the helpers live over
-// in video.rs and get borrowed here rather than copied into a third set.
+// Reuses video.rs's shared screen helpers instead of duplicating them.
 use crate::video::{art_area, render_intro_and_status, render_path_field,
     render_progress_gauge, render_slider_field, render_value_field};
 use crate::implementations::{
@@ -80,8 +80,7 @@ impl ImageProcessingState {
     }
 }
 
-// A twin of audio.rs's `AudioDirectionsMenuState` for the same reason that one is
-// a twin of video.rs's: the struct hands back its own scene's enum.
+// Twin of audio.rs's `AudioDirectionsMenuState`; returns its own scene's enum.
 #[derive(Debug)]
 pub struct ImageDirectionsMenuState {
     selected_row: usize,
@@ -118,13 +117,10 @@ impl ImageDirectionsMenuState {
     }
 }
 
-/// What a value field should show when the current format makes it moot, e.g.
-/// a quality slider pointed at PNG. Showing the stale number instead would imply
-/// it still reaches ffmpeg, which it doesn't.
+/// Value to show when the format makes a field moot (e.g. quality for PNG).
 const IGNORED_VALUE: &str = "n/a";
 
-/// Draws one note line under the status line, the spot every screen uses for its
-/// legend or warning.
+/// Draws one note line under the status line.
 fn render_note(frame: &mut Frame<'_>, area: Rect, text: &str) {
     frame.render_widget(
         Paragraph::new(styles::left_directions(area.width, area.height).render(text).as_bytes().into_text().unwrap()),
@@ -132,8 +128,7 @@ fn render_note(frame: &mut Frame<'_>, area: Rect, text: &str) {
     );
 }
 
-/// The three rows every editable screen starts with (intro, status, note) beside
-/// the 60/40 split between fields and art, returned as (rows, fields column).
+/// Intro, status and note rows plus the 60/40 fields/art split.
 fn screen_layout(inner: &[Rect]) -> (Rc<[Rect]>, Rect) {
     let rows: Rc<[Rect]> = Layout::default()
         .direction(Direction::Vertical)
@@ -155,8 +150,7 @@ fn screen_layout(inner: &[Rect]) -> (Rc<[Rect]>, Rect) {
     (rows, cols[0])
 }
 
-/// Splits the fields column into the four stacked rows every editable screen
-/// uses: input path, output path, option row, progress gauge.
+/// Splits the fields column into input, output, option and progress rows.
 fn field_rows(area: Rect) -> Rc<[Rect]> {
     Layout::default()
         .direction(Direction::Vertical)
@@ -176,8 +170,7 @@ fn option_cols(area: Rect, weights: &[u32]) -> Rc<[Rect]> {
         .split(area)
 }
 
-/// Guide screens all share one shape: three one-line paragraphs on top and a
-/// list down the left of the body, art on the right.
+/// Guide screens: three text lines on top, list on the left, art on the right.
 fn render_guide(
     frame: &mut Frame<'_>,
     inner: &[Rect],
@@ -266,8 +259,7 @@ pub fn render(
     );
 
     //                      <-- TAB TITLES -->
-    // Each column is as wide as the wider of its two labels, with both labels
-    // centered in it, so the dividers of the two tab rows line up.
+    // Both tab rows share column widths so their dividers line up.
     let col_widths: Vec<usize> = ImageProcessingState::EXPLANATIONS
         .iter()
         .enumerate()
@@ -313,8 +305,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ convert and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // Same reasoning as the audio bitrate note: spell out why a field reads
-            // "n/a" so it doesn't look like a bug the user caused.
+            // Explain why a field reads n/a.
             let note_text = if convert_state.quality_ignored() {
                 format!("{} never trades detail for size, so quality doesn't apply. Pick .jpg or .webp to use it.", convert_state.format.label())
             } else {
@@ -392,8 +383,7 @@ pub fn render(
                 "Fill in the fields, then focus ▶ compress and press '\x1b[38;5;205m\x1b[1mENTER\x1b[22m\x1b[39m'.",
             );
 
-            // Same idea as the video compress screen's CRF legend: the slider shows
-            // a bare percentage, and this says what that percentage costs.
+            // Legend for the bare quality percentage.
             let legend_text = format!(
                 "quality scale \u{2022} 90+ near-lossless \u{2022} 60-85 sweet spot \u{2022} 30-55 visibly softer \u{2022} under 30 rough   [now: {}]",
                 quality_label(compress_state.quality),
@@ -540,8 +530,7 @@ pub fn render(
     let (tools_area, guides_area) = component::render_tab_row_labels(frame, inner[3], inner[4]);
     frame.render_widget(selectable_tabs, tools_area);
     frame.render_widget(explanation_tabs, guides_area);
-    // Felix instead of Video's mascot or Audio's EMO_POP, so a glance at the art is
-    // enough to tell which of the three scenes you're standing in.
+    // Felix mascot marks the image scene.
     background::render_felix_bottom_right(frame, art_area(&inner));
     frame.render_widget(component::social_footer_hyperlinks(inner[7].width, inner[7].height), inner[7]);
 }

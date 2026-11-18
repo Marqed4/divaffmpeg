@@ -1,3 +1,4 @@
+// Image Filter screen: pick one effect and a strength.
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -42,17 +43,13 @@ impl ImageEffect {
         }
     }
 
-    /// Invert is a hard on/off swap of every color, so a strength dial has nothing
-    /// to scale. Every other effect has a natural "how much" axis.
+    /// Invert is on/off, so it has nothing for strength to scale.
     pub fn has_strength(&self) -> bool {
         !matches!(self, Self::Invert)
     }
 
-    /// Builds the filter string at the given strength (0-100). Each effect maps the
-    /// slider onto its own parameter, always so that 0 is barely-there and 100 is heavy:
-    /// grayscale drains saturation, sepia blends from the untouched colors toward the
-    /// full sepia matrix, blur widens the gaussian, sharpen raises the unsharp amount,
-    /// and vignette narrows the lit circle (a smaller angle darkens more of the frame).
+    /// Builds the filter string at strength 0-100. Each effect maps the slider to its own
+    /// parameter; 0 is faint, 100 is heavy (vignette: smaller angle darkens more).
     pub fn filter(&self, strength: u8) -> String {
         let t = strength.min(STRENGTH_MAX) as f64 / STRENGTH_MAX as f64;
         match self {
@@ -74,8 +71,7 @@ impl ImageEffect {
     }
 }
 
-// Strength is a plain 0-100 percentage in steps of five, the same feel as the
-// quality slider, so the label can just print it.
+// Strength is 0-100 in steps of five, like the quality slider.
 pub const STRENGTH_MAX: u8 = 100;
 const STRENGTH_STEP: u8 = 5;
 
@@ -123,8 +119,7 @@ impl ImageFilterState {
         format!("{}%", self.strength)
     }
 
-    /// True while the strength slider points at an effect it can't scale, so the
-    /// screen can say "n/a" instead of showing a number that never reaches ffmpeg.
+    /// True when the effect can't scale, so the screen shows "n/a".
     pub fn strength_ignored(&self) -> bool {
         !self.effect.has_strength()
     }

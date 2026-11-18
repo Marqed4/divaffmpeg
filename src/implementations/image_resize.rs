@@ -1,3 +1,4 @@
+// Image Resize screen: scale a picture to a width and/or height.
 use ratatui_textarea::TextArea;
 
 use super::shared::{new_path_field, strip_quotes, spawn_ffmpeg_job, FfmpegJob, FieldSet, MenuState};
@@ -24,9 +25,7 @@ impl FieldSet for ImageResizeField {
 
 pub type ImageResizeMenuState = MenuState<ImageResizeField>;
 
-/// Reads a dimension box. Blank means "work it out from the other side", which
-/// ffmpeg's scale filter spells `-1`; anything that isn't a positive whole number
-/// is rejected outright rather than guessed at.
+/// Reads a dimension box. Blank becomes `-1` (derive from the other side); non-positive or non-numeric is rejected.
 fn parse_dimension(text: &str) -> Option<i64> {
     let text = text.trim();
     if text.is_empty() {
@@ -67,8 +66,7 @@ impl ImageResizeState {
         }
     }
 
-    /// Leaving one side blank lets ffmpeg derive it from the picture's own aspect
-    /// ratio; filling both stretches to exactly that size. Both blank is a no-op.
+    /// One side blank keeps the aspect ratio; both filled stretches to that size. Both blank is a no-op.
     pub fn start_resize(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

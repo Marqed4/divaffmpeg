@@ -1,3 +1,4 @@
+// Image Compress screen: re-encode to JPG or WebP at a chosen quality.
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -72,8 +73,7 @@ impl ImageCompressState {
         }
     }
 
-    /// Re-encodes into a lossy format at the chosen quality. Only JPG and WebP are
-    /// offered, since those are the formats where "quality" actually trades detail for size.
+    /// Re-encodes at the chosen quality. Only JPG and WebP, the formats where quality trades detail for size.
     pub fn start_compress(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

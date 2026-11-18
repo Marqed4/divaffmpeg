@@ -1,3 +1,4 @@
+// Image Crop screen: cut a rectangle out of a picture.
 use ratatui_textarea::TextArea;
 
 use super::shared::{new_path_field, strip_quotes, spawn_ffmpeg_job, FfmpegJob, FieldSet, MenuState};
@@ -65,9 +66,8 @@ impl ImageCropState {
         }
     }
 
-    /// Cuts a `width` x `height` rectangle whose top-left corner sits `x`,`y` pixels
-    /// in from the picture's top-left. x/y may be blank (meaning 0) but the size
-    /// may not, and a rectangle reaching past the edge is left for ffmpeg to report.
+    /// Crops `width` x `height` at `x`,`y` from the top-left. x/y blank means 0; size is required.
+    /// A rectangle past the edge is left for ffmpeg to report.
     pub fn start_crop(&mut self, log_path: &str) {
         let input = strip_quotes(&self.input_file_path.lines().join(""));
         if input.trim().is_empty() {

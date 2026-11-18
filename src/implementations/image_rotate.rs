@@ -1,3 +1,4 @@
+// Image Rotate screen: turn or mirror a picture.
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -43,8 +44,7 @@ impl ImageTransform {
         }
     }
 
-    /// Every one of these is a lossless pixel shuffle, so there's no resampling
-    /// blur the way an arbitrary-angle `rotate` would add.
+    /// All lossless pixel shuffles, so no resampling blur like an arbitrary-angle `rotate`.
     pub fn filter(&self) -> &'static str {
         match self {
             Self::Clockwise => "transpose=1", Self::CounterClockwise => "transpose=2",

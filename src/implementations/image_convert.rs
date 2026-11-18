@@ -1,3 +1,4 @@
+// Image Convert screen, plus the image option types and quality helpers the other image screens share.
 use ratatui_textarea::TextArea;
 
 use super::shared::{
@@ -6,8 +7,7 @@ use super::shared::{
 };
 
 //                      <-- IMAGE-WIDE OPTION TYPES -->
-// Same arrangement as audio_convert.rs: Convert is the screen that uses every
-// image option type, so it owns them and the other image screens borrow them.
+// Convert owns these (like audio_convert.rs); the other image screens borrow them.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImageFormat { Png, Jpg, Webp, Bmp, Tiff, Gif }
@@ -18,8 +18,7 @@ impl ImageFormat {
         ImageFormat::Bmp, ImageFormat::Tiff, ImageFormat::Gif,
     ];
 
-    /// Compress never changes how lossless a file is, so only the two formats
-    /// with a real quality dial make sense there.
+    /// Formats Compress offers (the two with a quality dial).
     pub const COMPRESS_ALL: [ImageFormat; 2] = [ImageFormat::Jpg, ImageFormat::Webp];
 
     pub fn label(&self) -> &'static str {
@@ -36,16 +35,13 @@ impl ImageFormat {
         }
     }
 
-    /// Only JPG and WebP have a quality dial. PNG, BMP, TIFF and GIF never lose
-    /// detail to a quality setting, so every screen checks this before pushing one.
+    /// Only JPG and WebP have a quality dial; callers check this before pushing quality args.
     pub fn has_quality(&self) -> bool {
         matches!(self, Self::Jpg | Self::Webp)
     }
 }
 
-// Quality is 1 (smallest, roughest) to 100 (biggest, cleanest) in steps of five,
-// the scale people already know from image editors, rather than the encoder's
-// own inverted scales: JPG's -q:v runs 2 (best) to 31 (worst), WebP's runs 0-100.
+// Quality is 1-100 in steps of five, not the encoder's own scale (JPG -q:v is 2 best to 31 worst).
 pub const QUALITY_MIN: u8 = 1;
 pub const QUALITY_MAX: u8 = 100;
 const QUALITY_STEP: u8 = 5;
@@ -73,9 +69,7 @@ pub fn step_quality(q: u8, forward: bool) -> u8 {
     }
 }
 
-/// Pushes the encoder's quality flag for the chosen format, translating the
-/// 1-100 slider into whatever scale that encoder expects. Formats without a
-/// quality dial get nothing.
+/// Pushes the quality flag for the format, mapping the 1-100 slider to the encoder's scale.
 pub fn push_quality_args(args: &mut Vec<String>, format: ImageFormat, quality: u8) {
     match format {
         ImageFormat::Jpg => {
@@ -93,9 +87,8 @@ pub fn push_quality_args(args: &mut Vec<String>, format: ImageFormat, quality: u
     }
 }
 
-/// For screens that keep the input's format (Resize, Crop, Rotate, Filter): without
-/// this, ffmpeg re-saves a JPG or WebP at its stock quality, which is noticeably
-/// softer than most source files. Picks a high setting by looking at the output's extension.
+/// For screens that keep the input format: ffmpeg's default JPG/WebP quality is soft, so
+/// pick a high setting from the output extension.
 pub fn push_keep_quality_args(args: &mut Vec<String>, output: &str) {
     let lower = output.to_ascii_lowercase();
     if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
@@ -107,14 +100,12 @@ pub fn push_keep_quality_args(args: &mut Vec<String>, output: &str) {
     }
 }
 
-/// Swaps whatever extension the user typed for the chosen format's own, so the
-/// container and the filename can never disagree about what the file is.
+/// Replaces the typed extension with the chosen format's own.
 pub fn force_image_extension(output: &mut String, format: ImageFormat) {
     set_extension(output, format.extension());
 }
 
-/// The output path the user typed, or a `name_suffix.ext` sibling of the input if
-/// they left it blank.
+/// The typed output path, or a `name_suffix.ext` next to the input if blank.
 pub fn resolve_output(input: &str, typed: String, suffix: &str) -> String {
     if typed.trim().is_empty() {
         default_output_path(input, suffix)
@@ -179,8 +170,7 @@ impl ImageConvertState {
         format!("{}%", self.quality)
     }
 
-    /// True while the quality slider is pointed at a format that has no such dial,
-    /// so the screen can say "n/a" instead of showing a number that never reaches ffmpeg.
+    /// True when the format has no quality dial, so the screen shows "n/a".
     pub fn quality_ignored(&self) -> bool {
         !self.format.has_quality()
     }
@@ -204,8 +194,7 @@ impl ImageConvertState {
 
         force_image_extension(&mut output, self.format);
 
-        // -frames:v 1 writes exactly one picture, which is also what stops ffmpeg
-        // complaining that the output name isn't an image sequence pattern.
+        // One frame only; also stops ffmpeg complaining about image sequence patterns.
         let mut args: Vec<String> = vec!["-y".into(), "-i".into(), input, "-frames:v".into(), "1".into()];
         push_quality_args(&mut args, self.format, self.quality);
         args.push(output);
